@@ -1,0 +1,107 @@
+from fastapi.testclient import TestClient
+
+from src.rrv.api import app
+
+
+client = TestClient(app)
+
+
+def test_home_serves_upload_page():
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "Upload a source document" in response.text
+
+
+def make_text_pdf(text: str) -> bytes:
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode("ascii")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+        ),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n"
+        + stream
+        + b"\nendstream",
+    ]
+
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for index, obj in enumerate(objects, start=1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{index} 0 obj\n".encode("ascii"))
+        pdf.extend(obj)
+        pdf.extend(b"\nendobj\n")
+
+    xref_offset = len(pdf)
+    pdf.extend(f"xref\n0 {len(offsets)}\n".encode("ascii"))
+    pdf.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        pdf.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    pdf.extend(
+        (
+            f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\n"
+            f"startxref\n{xref_offset}\n%%EOF\n"
+        ).encode("ascii")
+    )
+    return bytes(pdf)
+
+
+def test_upload_plain_text_extracts_utf8_content():
+    response = client.post(
+        "/api/documents",
+        files={"file": ("notes.txt", b"First line.\nSecond line.", "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "filename": "notes.txt",
+        "text": "First line.\nSecond line.",
+        "char_count": 24,
+        "word_count": 4,
+        "page_count": None,
+    }
+
+
+def test_upload_pdf_extracts_text_and_page_count():
+    response = client.post(
+        "/api/documents",
+        files={"file": ("source.pdf", make_text_pdf("PDF source text"), "application/pdf")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["text"] == "PDF source text"
+    assert response.json()["page_count"] == 1
+
+
+def test_upload_rejects_unsupported_file_type():
+    response = client.post(
+        "/api/documents",
+        files={"file": ("source.docx", b"not supported", "application/octet-stream")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Only PDF and plain-text (.txt) files are supported."
+
+
+def test_upload_rejects_text_without_readable_content():
+    response = client.post(
+        "/api/documents",
+        files={"file": ("empty.txt", b" \n\t", "text/plain")},
+    )
+
+    assert response.status_code == 400
+    assert "No readable text was found" in response.json()["detail"]
+
+
+def test_upload_rejects_malformed_pdf():
+    response = client.post(
+        "/api/documents",
+        files={"file": ("broken.pdf", b"not a PDF", "application/pdf")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "The uploaded PDF could not be read."

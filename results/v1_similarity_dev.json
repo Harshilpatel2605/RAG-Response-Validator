@@ -1,0 +1,14 @@
+{
+  "split": "dev",
+  "method": "maximum cosine similarity to an evidence chunk",
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "sentence_count": 12710,
+  "unsupported_sentence_count": 1076,
+  "evidence_document_count": 327,
+  "evidence_chunk_count": 886,
+  "threshold": 0.71,
+  "f1_unsupported": 0.17184,
+  "precision_unsupported": 0.1037881716273676,
+  "recall_unsupported": 0.49907063197026025,
+  "predicted_unsupported": 5174
+}

@@ -10,8 +10,9 @@ The validator is deliberately independent of any generator: it re-searches the
 whole uploaded document for each sentence, so it does not share the answer
 model's blind spots.
 
-> This repository is currently at the **setup / prerequisites** stage. The core
-> logic (`src/rrv/*`, `eval/*`, `ui/*`) is implemented in later milestones.
+> Data preparation, the sentence splitter, the embedding-similarity baseline, and
+> the first document-upload flow are in place. The full answer-validation
+> pipeline is being added milestone by milestone.
 
 ---
 
@@ -69,13 +70,51 @@ bash data/download_ragtruth.sh
 git clone https://github.com/ParticleMedia/RAGTruth.git data/raw/RAGTruth
 ```
 
-Then process it (implemented in milestone M1):
+Prepare sentence-level evaluation data and run the V1 embedding-similarity
+baseline on the development split:
 
-```bash
-.venv\Scripts\python.exe data/prepare.py
+```powershell
+.\.venv\Scripts\python.exe data\prepare.py --seed 42 --dev-fraction 0.2
+.\.venv\Scripts\python.exe eval\run_baseline.py
 ```
 
-### 1.5 Configure the Qwen API key (app only)
+The preparation step keeps good-quality QA and Summary responses, converts
+annotated character spans into sentence labels, and creates a dev split by
+`source_id` from the official training data. The official test split is kept
+separate. It writes `train.jsonl`, `dev.jsonl`, `test.jsonl`, and a deduplicated
+`evidence.jsonl` under `data/processed/`. The baseline sweeps cosine-similarity
+thresholds on dev only and writes its F1, precision, recall, and chosen threshold
+to `results/v1_similarity_dev.json`.
+
+### 1.5 Run MiniCheck threshold evaluation
+The evaluation logic stays in Python scripts; Colab is only used to run them.
+Run a small sample locally when enough memory is available:
+
+```powershell
+.\.venv\Scripts\python.exe eval\run_minicheck.py --max-examples 32
+```
+
+For the full dev run, first push the current project branch to GitHub. Then
+select a GPU runtime in Colab and run these cells:
+
+```python
+!git clone -b document-upload-ui https://github.com/Harshilpatel2605/RAG-Response-Validator.git /content/RAG-Response-Validator
+%cd /content/RAG-Response-Validator
+!mkdir -p data/raw
+!git clone https://github.com/ParticleMedia/RAGTruth.git data/raw/RAGTruth
+!pip install -r requirements.txt
+!python data/prepare.py --seed 42 --dev-fraction 0.2
+!python -c "from minicheck.minicheck import MiniCheck; MiniCheck(model_name='flan-t5-large', cache_dir='./ckpts')"
+!python eval/run_minicheck.py
+```
+
+The script writes the tuned threshold and metrics under `results/`, and saves
+per-sentence scores under `data/processed/`. This threshold is for MiniCheck
+with the full evidence document; it must be tuned again after switching to
+retrieved top-k chunks. Download `results/minicheck_dev_full.json` from Colab
+to keep the result after the runtime ends.
+
+### 1.6 Configure the Qwen API key (app only)
 The answer generator calls a Qwen model through an OpenAI-compatible endpoint.
 The validator itself never needs this.
 
@@ -84,6 +123,21 @@ copy .env.example .env      # then edit .env with your real key
 ```
 
 Set `QWEN_API_KEY`, `QWEN_BASE_URL`, `QWEN_MODEL`. **`.env` is git-ignored.**
+
+### 1.7 Try document upload
+Start the local FastAPI app from the repository root:
+
+```powershell
+.venv\Scripts\python.exe -m uvicorn rrv.api:app --app-dir src --reload
+```
+
+Open <http://127.0.0.1:8000> and upload a text-based PDF or UTF-8 `.txt` file.
+Scanned/image-only PDFs are not supported yet because OCR has not been added.
+
+The upload endpoint extracts text and returns it with the filename and basic
+counts. Neither the uploaded file nor its extracted text is saved to disk or a
+database: the browser holds the response in page memory until the page is
+refreshed. Later processing can use this extracted text as its input.
 
 ---
 
@@ -133,7 +187,7 @@ positive class = *unsupported*, headline metric = **F1**.
 | # | Milestone | Done when |
 |---|-----------|-----------|
 | M0 | Setup | Repo created, env installs, tests run, RAGTruth cloned |
-| M1 | Data + baseline | `prepare.py` writes splits, splitter tests pass, V1 F1 on dev |
+| M1 | Data + baseline | Implemented: prepared splits, sentence-offset tests, and dev-only V1 similarity F1 |
 | M2 | MiniCheck | V2 runs on dev sample then full dev |
 | M3 | Retrieval | Hybrid retrieval, V3/V5–V7, threshold sweep |
 | M4 | Number check | V4 runs, false alarms measured |
