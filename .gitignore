@@ -1,0 +1,27 @@
+# Secrets
+.env
+
+# Data (large, downloaded)
+data/raw/
+data/processed/
+
+# Model weights / caches
+ckpts/
+.cache/
+*.safetensors
+*.bin
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
