@@ -94,25 +94,37 @@ Run a small sample locally when enough memory is available:
 .\.venv\Scripts\python.exe eval\run_minicheck.py --max-examples 32
 ```
 
-For the full dev run, first push the current project branch to GitHub. Then
-select a GPU runtime in Colab and run these cells:
+The full evaluation runs the maintained Python scripts from the `dev` branch.
+In Colab, select a GPU runtime and run these cells:
 
 ```python
-!git clone -b document-upload-ui https://github.com/Harshilpatel2605/RAG-Response-Validator.git /content/RAG-Response-Validator
+!git clone -b dev https://github.com/Harshilpatel2605/RAG-Response-Validator.git /content/RAG-Response-Validator
 %cd /content/RAG-Response-Validator
 !mkdir -p data/raw
 !git clone https://github.com/ParticleMedia/RAGTruth.git data/raw/RAGTruth
+
+
 !pip install -r requirements.txt
+import torch
+assert torch.cuda.is_available(), "Select a GPU runtime before continuing."
+print(torch.cuda.get_device_name(0))
+
+
 !python data/prepare.py --seed 42 --dev-fraction 0.2
-!python -c "from minicheck.minicheck import MiniCheck; MiniCheck(model_name='flan-t5-large', cache_dir='./ckpts')"
+!python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='lytang/MiniCheck-Flan-T5-Large', cache_dir='./ckpts')"
 !python eval/run_minicheck.py
 ```
 
 The script writes the tuned threshold and metrics under `results/`, and saves
 per-sentence scores under `data/processed/`. This threshold is for MiniCheck
 with the full evidence document; it must be tuned again after switching to
-retrieved top-k chunks. Download `results/minicheck_dev_full.json` from Colab
-to keep the result after the runtime ends.
+retrieved top-k chunks. Download the result files before the runtime ends:
+
+```python
+from google.colab import files
+files.download("results/minicheck_dev_full.json")
+files.download("data/processed/minicheck_dev_full_scores.jsonl")
+```
 
 ### 1.6 Configure the Gemini API key (app only)
 Create a free-tier Gemini API key in
@@ -178,6 +190,14 @@ Per answer sentence:
 4. **Score** support with MiniCheck (probability of "supported").
 5. **Number check**: any number in the sentence missing from the evidence forces unsupported.
 6. **Decide**: `unsupported = support_score < threshold` (threshold tuned on dev).
+
+The retrieval implementation is in `src/rrv/retrieve.py`. It supports no
+retrieval, BM25, dense BGE similarity, and hybrid BM25+dense ranking. Hybrid mode
+uses reciprocal-rank fusion; it does not apply the M1 BGE classification
+threshold. The embedding model and chunk embeddings can be reused across
+sentence searches for the same document. This retrieval module is implemented
+and tested separately; it is not yet connected to the upload UI or MiniCheck
+evaluation.
 
 Evaluation is on **RAGTruth** (QA + summarization, good-quality responses),
 positive class = *unsupported*, headline metric = **F1**.
