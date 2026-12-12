@@ -10,7 +10,22 @@ def test_home_serves_upload_page():
     response = client.get("/")
 
     assert response.status_code == 200
-    assert "Upload a source document" in response.text
+    assert '<p class="brand-name">RAG Response Validator</p>' in response.text
+    assert "Check answers against your document" in response.text
+    assert "Generate &amp; Validate" in response.text
+    assert ">Validate an answer</button>" in response.text
+    assert "Validate answer" in response.text
+    assert "Document workspace" not in response.text
+    assert ">RRV<" not in response.text
+    assert 'class="step-index" aria-hidden="true">01</span>' in response.text
+    assert 'class="step-index" aria-hidden="true">02</span>' in response.text
+    assert 'id="ask-tab"' in response.text
+    assert 'id="check-tab"' in response.text
+    assert (
+        'id="upload-button" class="primary-button" type="submit" disabled'
+        in response.text
+    )
+    assert ".source-empty[hidden]" in response.text
 
 
 def make_text_pdf(text: str) -> bytes:

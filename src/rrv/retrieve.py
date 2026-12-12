@@ -23,6 +23,7 @@ class TextEmbedder(Protocol):
 
 @dataclass(frozen=True)
 class RetrievedChunk:
+    index: int
     text: str
     score: float
     dense_score: float | None = None
@@ -30,7 +31,7 @@ class RetrievedChunk:
 
 
 def load_embedding_model(
-    model_name: str, device: str = "cpu"
+    model_name: str, device: str | None = None
 ) -> TextEmbedder:
     from sentence_transformers import SentenceTransformer
 
@@ -53,6 +54,8 @@ class ChunkRetriever:
         top_k: int = 3,
         rrf_k: int = 60,
         embedder: TextEmbedder | None = None,
+        chunk_embeddings: np.ndarray | None = None,
+        similarity_threshold: float | None = None,
     ) -> None:
         if mode not in {"none", "bm25", "dense", "hybrid"}:
             raise ValueError(f"Unsupported retrieval mode: {mode!r}.")
@@ -60,6 +63,8 @@ class ChunkRetriever:
             raise ValueError("top_k must be at least 1.")
         if rrf_k < 1:
             raise ValueError("rrf_k must be at least 1.")
+        if similarity_threshold is not None and not 0 <= similarity_threshold <= 1:
+            raise ValueError("similarity_threshold must be between 0 and 1.")
         if not chunks:
             raise ValueError("At least one evidence chunk is required.")
         if any(not isinstance(chunk, str) or not chunk.strip() for chunk in chunks):
@@ -72,6 +77,7 @@ class ChunkRetriever:
         self.top_k = top_k
         self.rrf_k = rrf_k
         self.embedder = embedder
+        self.similarity_threshold = similarity_threshold
 
         self._tokenized_chunks = [_tokenize(chunk) for chunk in self.chunks]
         self._bm25 = (
@@ -82,10 +88,16 @@ class ChunkRetriever:
         )
         self._chunk_embeddings = None
         if mode in {"dense", "hybrid"}:
-            self._chunk_embeddings = self._encode(
-                list(self.chunks),
-                expected_rows=len(self.chunks),
-            )
+            if chunk_embeddings is None:
+                self._chunk_embeddings = self._encode(
+                    list(self.chunks),
+                    expected_rows=len(self.chunks),
+                )
+            else:
+                self._chunk_embeddings = self._normalize_embeddings(
+                    chunk_embeddings,
+                    expected_rows=len(self.chunks),
+                )
 
     def _encode(self, texts: list[str], expected_rows: int) -> np.ndarray:
         if self.embedder is None:
@@ -104,7 +116,21 @@ class ChunkRetriever:
             raise ValueError("Embedding model returned an unexpected embedding shape.")
         if embeddings.shape[1] == 0 or not np.isfinite(embeddings).all():
             raise ValueError("Embedding model returned invalid embedding values.")
-        return embeddings
+        return self._normalize_embeddings(embeddings, expected_rows)
+
+    @staticmethod
+    def _normalize_embeddings(
+        embeddings: np.ndarray, expected_rows: int
+    ) -> np.ndarray:
+        values = np.asarray(embeddings, dtype=np.float32)
+        if values.ndim != 2 or values.shape[0] != expected_rows:
+            raise ValueError("Embeddings have an unexpected shape.")
+        if values.shape[1] == 0 or not np.isfinite(values).all():
+            raise ValueError("Embeddings contain invalid values.")
+        norms = np.linalg.norm(values, axis=1, keepdims=True)
+        if np.any(norms == 0):
+            raise ValueError("Embeddings must not be zero vectors.")
+        return values / norms
 
     @staticmethod
     def _rank(scores: np.ndarray) -> list[int]:
@@ -115,7 +141,10 @@ class ChunkRetriever:
             raise ValueError("Search query must be a non-empty string.")
 
         if self.mode == "none":
-            return [RetrievedChunk(text=chunk, score=0.0) for chunk in self.chunks]
+            return [
+                RetrievedChunk(index=index, text=chunk, score=0.0)
+                for index, chunk in enumerate(self.chunks)
+            ]
 
         bm25_scores = None
         dense_scores = None
@@ -132,6 +161,11 @@ class ChunkRetriever:
             if query_embedding.shape != self._chunk_embeddings.shape[1:]:
                 raise ValueError("Query and evidence embeddings have different dimensions.")
             dense_scores = self._chunk_embeddings @ query_embedding
+            if (
+                self.similarity_threshold is not None
+                and float(np.max(dense_scores)) < self.similarity_threshold
+            ):
+                return []
 
         if self.mode == "bm25":
             ranked_indices = self._rank(bm25_scores)
@@ -166,6 +200,7 @@ class ChunkRetriever:
                 )
             results.append(
                 RetrievedChunk(
+                    index=index,
                     text=self.chunks[index],
                     score=score,
                     dense_score=(

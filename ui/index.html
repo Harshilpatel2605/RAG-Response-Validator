@@ -3,121 +3,800 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>RAG Response Validator - Document Upload</title>
+    <title>RAG Response Validator</title>
     <style>
       :root {
         color-scheme: light;
-        font-family: system-ui, sans-serif;
-        color: #172033;
-        background: #f4f6fa;
+        font-family: Inter, "Segoe UI", Arial, sans-serif;
+        color: #17283f;
+        background: #f3f6fa;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      * {
+        box-sizing: border-box;
       }
 
       body {
-        max-width: 860px;
-        margin: 48px auto;
-        padding: 0 20px;
+        min-width: 320px;
+        margin: 0;
+        padding: 28px 18px 40px;
       }
 
-      main {
-        padding: 28px;
-        border: 1px solid #dce2ec;
-        border-radius: 12px;
-        background: white;
-        box-shadow: 0 8px 28px #1720330d;
+      button, input, textarea {
+        font: inherit;
+      }
+
+      .app-shell {
+        width: min(1480px, 100%);
+        margin: 0 auto;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: flex-start;
+        margin-bottom: 28px;
+      }
+
+      .brand-name {
+        margin: 0;
+        color: #153a5b;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .page-intro {
+        margin-bottom: 24px;
       }
 
       h1 {
-        margin-top: 0;
+        margin: 0;
+        color: #142a40;
+        font-size: clamp(26px, 3vw, 34px);
+        letter-spacing: -0.035em;
+        line-height: 1.2;
       }
 
-      .hint, #status {
-        color: #536078;
+      .intro-copy {
+        max-width: 680px;
+        margin: 10px 0 0;
+        color: #607087;
+        font-size: 14px;
+        line-height: 1.6;
       }
 
-      form {
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(300px, 0.88fr) minmax(400px, 1.35fr);
+        gap: 18px;
+        align-items: stretch;
+      }
+
+      .panel {
+        min-width: 0;
+        padding: 24px;
+        border: 1px solid #dfe6ee;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 3px 12px rgb(22 43 66 / 4%);
+      }
+
+      .panel-heading {
         display: flex;
-        flex-wrap: wrap;
+        align-items: flex-start;
         gap: 12px;
-        align-items: center;
-        margin: 24px 0;
+        margin-bottom: 20px;
       }
 
-      button {
-        padding: 10px 16px;
-        border: 0;
+      .step-index {
+        display: grid;
+        width: 30px;
+        height: 30px;
+        flex: 0 0 30px;
+        place-items: center;
+        border-radius: 8px;
+        color: #315d7e;
+        background: #edf4f8;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      h2 {
+        margin: 1px 0 0;
+        color: #1b3046;
+        font-size: 17px;
+        letter-spacing: -0.01em;
+      }
+
+      h3 {
+        margin: 0 0 12px;
+        color: #20374f;
+        font-size: 14px;
+      }
+
+      .subheading, .helper-text {
+        color: #718198;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .subheading {
+        margin: 5px 0 0;
+      }
+
+      .helper-text {
+        margin: 8px 0 0;
+      }
+
+      .upload-box {
+        padding: 16px;
+        border: 1px dashed #c9d5e1;
+        border-radius: 9px;
+        background: #f9fbfd;
+      }
+
+      .file-label {
+        display: block;
+        margin-bottom: 8px;
+        color: #324b63;
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      input[type="file"] {
+        display: block;
+        width: 100%;
+        color: #61758b;
+        font-size: 12px;
+      }
+
+      input[type="file"]::file-selector-button {
+        margin-right: 10px;
+        padding: 7px 10px;
+        border: 1px solid #d2dce6;
         border-radius: 6px;
-        color: white;
-        background: #2457c5;
+        color: #314b63;
+        background: white;
         font: inherit;
         cursor: pointer;
       }
 
-      button:disabled {
-        opacity: 0.6;
-        cursor: wait;
+      .primary-button, .secondary-button, .mode-button {
+        border-radius: 7px;
+        font-weight: 650;
+        cursor: pointer;
+        transition: background-color 120ms ease, border-color 120ms ease;
       }
 
-      #preview {
-        box-sizing: border-box;
+      .primary-button {
+        min-height: 42px;
+        padding: 10px 15px;
+        border: 1px solid #1e5279;
+        color: white;
+        background: #1e5279;
+        font-size: 13px;
+      }
+
+      .primary-button:hover:not(:disabled) {
+        border-color: #163f5f;
+        background: #163f5f;
+      }
+
+      .secondary-button {
+        min-height: 40px;
+        padding: 9px 14px;
+        border: 1px solid #cbd7e2;
+        color: #29455f;
+        background: white;
+        font-size: 13px;
+      }
+
+      .secondary-button:hover:not(:disabled) {
+        border-color: #92a9bd;
+        background: #f7fafc;
+      }
+
+      .primary-button:disabled, .secondary-button:disabled {
+        border-color: #d7dee6;
+        color: #8c98a7;
+        background: #e9edf2;
+        cursor: not-allowed;
+      }
+
+      .upload-box .primary-button {
         width: 100%;
-        min-height: 260px;
-        padding: 12px;
-        border: 1px solid #dce2ec;
-        border-radius: 6px;
-        font: 14px/1.5 ui-monospace, monospace;
+        margin-top: 14px;
       }
 
-      #result[hidden] {
+      #upload-status, #ask-status, #check-status {
+        min-height: 20px;
+        margin: 12px 0 0;
+        color: #61758b;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      [data-error="true"] {
+        color: #a43838 !important;
+      }
+
+      .source-empty {
+        display: grid;
+        min-height: 210px;
+        margin-top: 16px;
+        padding: 24px;
+        place-items: center;
+        border: 1px solid #edf1f5;
+        border-radius: 8px;
+        color: #8391a1;
+        background: #fbfcfe;
+        text-align: center;
+      }
+
+      .source-empty p {
+        max-width: 230px;
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .source-empty[hidden],
+      #source-content[hidden], #ask-panel[hidden], #check-panel[hidden],
+      #ask-output[hidden], #check-output[hidden] {
         display: none;
       }
 
-      #status[data-error="true"] {
-        color: #a32121;
+      .file-meta {
+        margin: 16px 0 10px;
+      }
+
+      .file-name {
+        margin: 0;
+        overflow-wrap: anywhere;
+        color: #253e56;
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .file-stats {
+        margin: 5px 0 0;
+        color: #8290a0;
+        font-size: 12px;
+      }
+
+      .field-label {
+        display: block;
+        margin: 17px 0 7px;
+        color: #30475f;
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      textarea {
+        display: block;
+        width: 100%;
+        min-height: 148px;
+        resize: vertical;
+        padding: 12px 13px;
+        border: 1px solid #ccd7e2;
+        border-radius: 7px;
+        outline: none;
+        color: #24394f;
+        background: white;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      textarea:focus, input[type="file"]:focus-visible {
+        border-color: #5282a5;
+        box-shadow: 0 0 0 3px rgb(59 114 154 / 12%);
+      }
+
+      #preview {
+        min-height: 180px;
+        color: #566a7e;
+        background: #fbfcfd;
+      }
+
+      .mode-switch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        margin-bottom: 22px;
+        padding: 4px;
+        border: 1px solid #e4e9ef;
+        border-radius: 9px;
+        background: #f5f7f9;
+      }
+
+      .mode-button {
+        min-height: 38px;
+        padding: 8px 10px;
+        border: 1px solid transparent;
+        color: #65768a;
+        background: transparent;
+        font-size: 12px;
+      }
+
+      .mode-button[aria-selected="true"] {
+        border-color: #e0e6ec;
+        color: #203d56;
+        background: white;
+        box-shadow: 0 1px 3px rgb(22 43 66 / 7%);
+      }
+
+      .mode-button:focus-visible, button:focus-visible {
+        outline: 3px solid rgb(59 114 154 / 24%);
+        outline-offset: 2px;
+      }
+
+      .privacy-note {
+        margin: 13px 0 0;
+        padding: 10px 12px;
+        border-left: 3px solid #d7e3eb;
+        color: #718198;
+        background: #f8fafc;
+        font-size: 12px;
+        line-height: 1.55;
+      }
+
+      .answer-card, .result-card, .evidence-card {
+        margin-top: 16px;
+        padding: 15px;
+        border: 1px solid #e1e8ef;
+        border-radius: 8px;
+        background: #fbfcfd;
+      }
+
+      .answer-card {
+        border-left: 3px solid #57809e;
+      }
+
+      .answer-text {
+        margin: 8px 0 0;
+        color: #30455a;
+        font-size: 14px;
+        line-height: 1.7;
+        white-space: pre-wrap;
+      }
+
+      .evidence-card {
+        margin-top: 9px;
+        padding: 12px 13px;
+      }
+
+      .evidence-label {
+        display: block;
+        margin-bottom: 6px;
+        color: #738399;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .evidence-text {
+        margin: 0;
+        color: #435970;
+        font-size: 12px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+      }
+
+      .result-card {
+        border-left: 4px solid #94a1af;
+      }
+
+      .result-card[data-verdict="supported"] {
+        border-left-color: #34815d;
+      }
+
+      .result-card[data-verdict="unsupported"] {
+        border-left-color: #b94a4a;
+      }
+
+      .verdict-label {
+        display: inline-block;
+        margin-bottom: 6px;
+        color: #51677c;
+        font-size: 11px;
+        font-weight: 750;
+        letter-spacing: 0.06em;
+      }
+
+      .result-card[data-verdict="supported"] .verdict-label {
+        color: #28714e;
+      }
+
+      .result-card[data-verdict="unsupported"] .verdict-label {
+        color: #a33939;
+      }
+
+      .result-sentence, .result-detail {
+        margin: 5px 0 0;
+        color: #3a4f64;
+        font-size: 13px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+      }
+
+      .result-detail {
+        color: #738399;
+        font-size: 12px;
+      }
+
+      .evidence-heading {
+        margin: 14px 0 0;
+        color: #455d74;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .footer-note {
+        margin: 20px 0 0;
+        padding-top: 14px;
+        border-top: 1px solid #dfe6ee;
+        color: #718198;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      @media (max-width: 820px) {
+        body {
+          padding: 24px 18px 36px;
+        }
+
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+
+        .source-panel {
+          order: 0;
+        }
+
+        .action-panel {
+          order: 1;
+        }
+      }
+
+      @media (max-width: 480px) {
+        body {
+          padding: 18px 12px 28px;
+        }
+
+        .panel {
+          padding: 18px;
+        }
+
+        .topbar {
+          margin-bottom: 24px;
+        }
+
+        .mode-button {
+          font-size: 11px;
+        }
       }
     </style>
   </head>
   <body>
-    <main>
-      <h1>Upload a source document</h1>
-      <p class="hint">Choose a PDF with selectable text or a UTF-8 plain-text file.</p>
-      <form id="upload-form">
-        <input id="file" name="file" type="file" accept=".pdf,.txt,application/pdf,text/plain" required>
-        <button id="submit" type="submit">Upload and extract text</button>
-      </form>
-      <p id="status" role="status" aria-live="polite">No document uploaded.</p>
-      <section id="result" hidden>
-        <h2 id="filename"></h2>
-        <p id="metadata"></p>
-        <label for="preview">Extracted text preview</label>
-        <textarea id="preview" readonly></textarea>
-      </section>
-      <p class="hint">The uploaded file and extracted text are not saved. Refreshing this page clears the preview.</p>
-    </main>
-    <script>
-      const form = document.getElementById("upload-form");
-      const fileInput = document.getElementById("file");
-      const submitButton = document.getElementById("submit");
-      const status = document.getElementById("status");
-      const result = document.getElementById("result");
-      const filename = document.getElementById("filename");
-      const metadata = document.getElementById("metadata");
-      const preview = document.getElementById("preview");
-      let extractedDocument = null;
+    <div class="app-shell">
+      <header class="topbar">
+        <p class="brand-name">RAG Response Validator</p>
+      </header>
 
-      form.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        if (!fileInput.files.length) {
+      <section class="page-intro" aria-labelledby="page-title">
+        <h1 id="page-title">Check answers against your document</h1>
+        <p class="intro-copy">
+          Ask a question to get an answer grounded in the source, or paste an
+          existing answer to check it.
+        </p>
+      </section>
+
+      <main class="workspace">
+        <section class="panel source-panel" aria-labelledby="source-heading">
+          <div class="panel-heading">
+            <span class="step-index" aria-hidden="true">01</span>
+            <div>
+              <h2 id="source-heading">Source document</h2>
+              <p class="subheading">Upload a PDF or UTF-8 text file.</p>
+            </div>
+          </div>
+
+          <form id="upload-form">
+            <div class="upload-box">
+              <label class="file-label" for="file">Choose a document</label>
+              <input
+                id="file"
+                name="file"
+                type="file"
+                accept=".pdf,.txt,application/pdf,text/plain"
+                required
+              >
+              <button id="upload-button" class="primary-button" type="submit" disabled>
+                Upload and extract text
+              </button>
+            </div>
+          </form>
+
+          <p id="upload-status" role="status" aria-live="polite">Choose a file to begin.</p>
+
+          <div id="source-empty" class="source-empty">
+            <p>Your extracted document will appear here. It stays in this browser session and is not saved.</p>
+          </div>
+
+          <section id="source-content" hidden aria-label="Extracted source text">
+            <div class="file-meta">
+              <p id="filename" class="file-name"></p>
+              <p id="file-stats" class="file-stats"></p>
+            </div>
+            <label class="field-label" for="preview">Extracted text</label>
+            <textarea id="preview" readonly></textarea>
+          </section>
+        </section>
+
+        <section class="panel action-panel" aria-labelledby="action-heading">
+          <div class="panel-heading">
+            <span class="step-index" aria-hidden="true">02</span>
+            <div>
+              <h2 id="action-heading">Choose what to do</h2>
+              <p class="subheading">Work from a question or review an existing answer.</p>
+            </div>
+          </div>
+
+          <div class="mode-switch" role="tablist" aria-label="Answer workflow">
+            <button
+              id="ask-tab"
+              class="mode-button"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="ask-panel"
+              data-mode="ask"
+            >Ask a question</button>
+            <button
+              id="check-tab"
+              class="mode-button"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="check-panel"
+              data-mode="check"
+            >Validate an answer</button>
+          </div>
+
+          <section id="ask-panel" role="tabpanel" aria-labelledby="ask-tab">
+            <form id="ask-form">
+              <label class="field-label" for="question">Your question</label>
+              <textarea
+                id="question"
+                required
+                placeholder="Ask something the source document can answer."
+              ></textarea>
+              <p class="privacy-note">
+                Question mode uses Gemini. Your question and the retrieved document excerpts are sent to Google to generate an answer; answer checking runs locally.
+              </p>
+              <button id="ask-button" class="primary-button" type="submit" disabled>
+                Generate &amp; Validate
+              </button>
+            </form>
+            <p id="ask-status" role="status" aria-live="polite"></p>
+            <section id="ask-output" hidden aria-label="Generated answer and validation">
+              <div class="answer-card">
+                <h3>Generated answer</h3>
+                <p id="generated-answer" class="answer-text"></p>
+              </div>
+              <h3 class="evidence-heading">Evidence used to answer</h3>
+              <div id="question-evidence"></div>
+              <div class="result-card">
+                <h3>Answer check</h3>
+                <p id="ask-validation-summary" class="result-detail"></p>
+              </div>
+              <div id="ask-verdicts"></div>
+            </section>
+          </section>
+
+          <section id="check-panel" role="tabpanel" aria-labelledby="check-tab" hidden>
+            <form id="check-form">
+              <label class="field-label" for="answer">Answer to check</label>
+              <textarea
+                id="answer"
+                required
+                placeholder="Paste or type an answer you want to verify."
+              ></textarea>
+              <p class="helper-text">
+                The answer can come from another tool or person. It will be checked against this document.
+              </p>
+              <button id="check-button" class="primary-button" type="submit" disabled>
+                Validate answer
+              </button>
+            </form>
+            <p id="check-status" role="status" aria-live="polite"></p>
+            <section id="check-output" hidden aria-label="Answer validation results">
+              <div id="check-verdicts"></div>
+            </section>
+          </section>
+        </section>
+      </main>
+
+      <p class="footer-note">
+        This app doesn't save documents or answers; refreshing clears this session.
+      </p>
+    </div>
+
+    <script>
+      const uploadForm = document.getElementById("upload-form");
+      const fileInput = document.getElementById("file");
+      const uploadButton = document.getElementById("upload-button");
+      const uploadStatus = document.getElementById("upload-status");
+      const sourceEmpty = document.getElementById("source-empty");
+      const sourceContent = document.getElementById("source-content");
+      const filename = document.getElementById("filename");
+      const fileStats = document.getElementById("file-stats");
+      const preview = document.getElementById("preview");
+      const questionInput = document.getElementById("question");
+      const answerInput = document.getElementById("answer");
+      const askButton = document.getElementById("ask-button");
+      const checkButton = document.getElementById("check-button");
+      const askStatus = document.getElementById("ask-status");
+      const checkStatus = document.getElementById("check-status");
+      const askOutput = document.getElementById("ask-output");
+      const checkOutput = document.getElementById("check-output");
+      const generatedAnswer = document.getElementById("generated-answer");
+      const questionEvidence = document.getElementById("question-evidence");
+      const askValidationSummary = document.getElementById("ask-validation-summary");
+      const askVerdicts = document.getElementById("ask-verdicts");
+      const checkVerdicts = document.getElementById("check-verdicts");
+      const modeTabs = [...document.querySelectorAll("[data-mode]")];
+      let extractedDocument = null;
+      let uploading = false;
+      let checking = false;
+      let uploadedCurrentFile = false;
+
+      function updateControls() {
+        const hasDocument = Boolean(extractedDocument);
+        uploadButton.disabled =
+          uploading || !fileInput.files.length || uploadedCurrentFile;
+        askButton.disabled =
+          checking || !hasDocument || !questionInput.value.trim();
+        checkButton.disabled =
+          checking || !hasDocument || !answerInput.value.trim();
+      }
+
+      function setStatus(element, message, isError = false) {
+        element.textContent = message;
+        element.dataset.error = String(isError);
+      }
+
+      function activateMode(mode) {
+        for (const tab of modeTabs) {
+          const selected = tab.dataset.mode === mode;
+          tab.setAttribute("aria-selected", String(selected));
+          document.getElementById(`${tab.dataset.mode}-panel`).hidden = !selected;
+        }
+      }
+
+      function addEvidence(container, evidence) {
+        container.replaceChildren();
+        if (!evidence.length) {
+          const empty = document.createElement("p");
+          empty.className = "result-detail";
+          empty.textContent = "No evidence passages were returned.";
+          container.append(empty);
           return;
         }
 
-        submitButton.disabled = true;
-        result.hidden = true;
-        status.dataset.error = "false";
-        status.textContent = "Uploading and extracting text...";
+        evidence.forEach((item, index) => {
+          const card = document.createElement("article");
+          card.className = "evidence-card";
+          const label = document.createElement("span");
+          label.className = "evidence-label";
+          label.textContent = `Passage ${index + 1}`;
+          const text = document.createElement("p");
+          text.className = "evidence-text";
+          text.textContent = item.text;
+          card.append(label, text);
+          container.append(card);
+        });
+      }
+
+      function renderValidation(container, summary, validation) {
+        container.replaceChildren();
+        const thresholds = validation.thresholds;
+        const bgeThreshold = thresholds.bge_similarity;
+        summary.textContent =
+          `Checked ${validation.sentences.length} sentence(s). ` +
+          `MiniCheck threshold: ${thresholds.minicheck_support.toFixed(2)}; ` +
+          `BGE threshold: ${bgeThreshold === null ? "not used" : bgeThreshold.toFixed(2)}.`;
+
+        for (const item of validation.sentences) {
+          const card = document.createElement("article");
+          card.className = "result-card";
+          card.dataset.verdict = item.verdict;
+
+          const verdict = document.createElement("span");
+          verdict.className = "verdict-label";
+          verdict.textContent = item.verdict === "supported" ? "SUPPORTED" : "UNSUPPORTED";
+
+          const sentence = document.createElement("p");
+          sentence.className = "result-sentence";
+          sentence.textContent = item.sentence;
+
+          const score = document.createElement("p");
+          score.className = "result-detail";
+          score.textContent = `MiniCheck support score: ${item.support_score.toFixed(3)}`;
+
+          card.append(verdict, sentence, score);
+          if (item.reason) {
+            const reason = document.createElement("p");
+            reason.className = "result-detail";
+            reason.textContent = item.reason;
+            card.append(reason);
+          }
+
+          const evidenceHeading = document.createElement("p");
+          evidenceHeading.className = "evidence-heading";
+          evidenceHeading.textContent = `Supporting passages (${item.evidence.length})`;
+          const evidenceContainer = document.createElement("div");
+          card.append(evidenceHeading, evidenceContainer);
+          addEvidence(evidenceContainer, item.evidence);
+          container.append(card);
+        }
+      }
+
+      fileInput.addEventListener("change", () => {
+        extractedDocument = null;
+        uploadedCurrentFile = false;
+        questionInput.value = "";
+        answerInput.value = "";
+        sourceContent.hidden = true;
+        sourceEmpty.hidden = false;
+        askOutput.hidden = true;
+        checkOutput.hidden = true;
+        askVerdicts.replaceChildren();
+        checkVerdicts.replaceChildren();
+        questionEvidence.replaceChildren();
+        generatedAnswer.textContent = "";
+        askValidationSummary.textContent = "";
+        setStatus(askStatus, "");
+        setStatus(checkStatus, "");
+        if (fileInput.files.length) {
+          setStatus(uploadStatus, "Ready to extract the selected document.");
+        } else {
+          setStatus(uploadStatus, "Choose a file to begin.");
+        }
+        updateControls();
+      });
+
+      for (const tab of modeTabs) {
+        tab.addEventListener("click", () => activateMode(tab.dataset.mode));
+      }
+
+      questionInput.addEventListener("input", () => {
+        askOutput.hidden = true;
+        setStatus(askStatus, "");
+        updateControls();
+      });
+      answerInput.addEventListener("input", () => {
+        checkOutput.hidden = true;
+        setStatus(checkStatus, "");
+        updateControls();
+      });
+
+      uploadForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!fileInput.files.length || uploading) {
+          return;
+        }
+
+        uploading = true;
+        uploadButton.textContent = "Extracting text…";
+        setStatus(uploadStatus, "Uploading and extracting text…");
+        updateControls();
 
         const formData = new FormData();
         formData.append("file", fileInput.files[0]);
-
         try {
           const response = await fetch("/api/documents", {
             method: "POST",
@@ -129,20 +808,109 @@
           }
 
           extractedDocument = data;
+          uploadedCurrentFile = true;
           filename.textContent = data.filename;
-          const pages = data.page_count === null ? "" : `, ${data.page_count} page(s)`;
-          metadata.textContent = `${data.word_count} words, ${data.char_count} characters${pages}`;
+          const pages = data.page_count === null ? "" : ` · ${data.page_count} pages`;
+          fileStats.textContent =
+            `${data.word_count.toLocaleString()} words · ` +
+            `${data.char_count.toLocaleString()} characters${pages}`;
           preview.value = data.text;
-          result.hidden = false;
-          status.textContent = "Text extracted successfully.";
+          sourceContent.hidden = false;
+          sourceEmpty.hidden = true;
+          setStatus(uploadStatus, "Text extracted. Choose a workflow to continue.");
+          askOutput.hidden = true;
+          checkOutput.hidden = true;
         } catch (error) {
           extractedDocument = null;
-          status.dataset.error = "true";
-          status.textContent = error.message;
+          setStatus(uploadStatus, error.message, true);
         } finally {
-          submitButton.disabled = false;
+          uploading = false;
+          uploadButton.textContent = uploadedCurrentFile
+            ? "Text extracted"
+            : "Upload and extract text";
+          updateControls();
         }
       });
+
+      document.getElementById("ask-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!extractedDocument || !questionInput.value.trim() || checking) {
+          return;
+        }
+
+        checking = true;
+        askOutput.hidden = true;
+        setStatus(askStatus, "Finding evidence, generating an answer, and checking it…");
+        updateControls();
+        try {
+          const response = await fetch("/api/ask", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              document: extractedDocument.text,
+              question: questionInput.value,
+            }),
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.detail || "The question could not be answered.");
+          }
+
+          generatedAnswer.textContent = data.answer;
+          addEvidence(questionEvidence, data.evidence);
+          renderValidation(
+            askVerdicts,
+            askValidationSummary,
+            data.validation,
+          );
+          askOutput.hidden = false;
+          setStatus(askStatus, "Answer generated and checked against the source.");
+        } catch (error) {
+          setStatus(askStatus, error.message, true);
+        } finally {
+          checking = false;
+          updateControls();
+        }
+      });
+
+      document.getElementById("check-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!extractedDocument || !answerInput.value.trim() || checking) {
+          return;
+        }
+
+        checking = true;
+        checkOutput.hidden = true;
+        setStatus(checkStatus, "Retrieving evidence and checking each sentence…");
+        updateControls();
+        try {
+          const response = await fetch("/api/validate", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              document: extractedDocument.text,
+              answer: answerInput.value,
+            }),
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.detail || "The answer could not be checked.");
+          }
+
+          const summary = document.createElement("p");
+          summary.className = "result-detail";
+          renderValidation(checkVerdicts, summary, data);
+          checkOutput.hidden = false;
+          setStatus(checkStatus, summary.textContent);
+        } catch (error) {
+          setStatus(checkStatus, error.message, true);
+        } finally {
+          checking = false;
+          updateControls();
+        }
+      });
+
+      updateControls();
     </script>
   </body>
 </html>

@@ -12,17 +12,16 @@ retrieval:
   top_k: 3
   rrf_k: 60              # reciprocal rank fusion constant
   embedding_model: BAAI/bge-small-en-v1.5
+  similarity_threshold: 0.71  # BGE dev threshold; below this, no evidence is returned
 
 models:
   minicheck:
     name: flan-t5-large                       # passed to MiniCheck(model_name=...)
     hf_repo: lytang/MiniCheck-Flan-T5-Large   # HF Hub repo (weights cached in ./ckpts)
     cache_dir: ./ckpts
+    support_threshold: 0.5  # temporary; tune on dev with the configured retrieval mode
 
 decision:
-  # Threshold on support_score below which a sentence is "unsupported".
-  # Chosen per variant on the dev set by eval/sweep_threshold.py. Placeholder until tuned.
-  threshold: 0.5
   number_check_enabled: true
 
 generation:
