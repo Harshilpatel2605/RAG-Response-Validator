@@ -114,15 +114,17 @@ with the full evidence document; it must be tuned again after switching to
 retrieved top-k chunks. Download `results/minicheck_dev_full.json` from Colab
 to keep the result after the runtime ends.
 
-### 1.6 Configure the Qwen API key (app only)
-The answer generator calls a Qwen model through an OpenAI-compatible endpoint.
-The validator itself never needs this.
+### 1.6 Configure the Gemini API key (app only)
+Create a free-tier Gemini API key in
+[Google AI Studio](https://aistudio.google.com/apikey), then put it in `.env`:
 
 ```bash
-copy .env.example .env      # then edit .env with your real key
+copy .env.example .env      # then edit GEMINI_API_KEY in .env
 ```
 
-Set `QWEN_API_KEY`, `QWEN_BASE_URL`, `QWEN_MODEL`. **`.env` is git-ignored.**
+The key is for the planned Gemini answer-generation integration; document
+upload currently does not make Gemini API calls. Keep the key in the server-side
+`.env` file and never put it in frontend code. **`.env` is git-ignored.**
 
 ### 1.7 Try document upload
 Start the local FastAPI app from the repository root:
@@ -147,7 +149,7 @@ refreshed. Later processing can use this extracted text as its input.
 rag-response-validator/
   README.md
   requirements.txt          # pinned versions
-  .env.example              # QWEN_API_KEY, QWEN_BASE_URL, QWEN_MODEL
+  .env.example              # GEMINI_API_KEY
   .gitignore                # .env, data/raw, ckpts, cache
   configs/default.yaml      # chunk size, top_k, thresholds, model names
   data/
@@ -192,12 +194,12 @@ positive class = *unsupported*, headline metric = **F1**.
 | M3 | Retrieval | Hybrid retrieval, V3/V5–V7, threshold sweep |
 | M4 | Number check | V4 runs, false alarms measured |
 | M5 | Final eval | Thresholds frozen, all variants on test, ablation.md |
-| M6 | App | API + Qwen generation + single-page UI |
+| M6 | App | API + Gemini generation + single-page UI |
 | M7 | Packaging | README, tests green, secrets check |
 
 ---
 
 ## 5. Notes / open items
-- Exact Qwen model ID + base URL: confirm in your provider dashboard.
+- Gemini model is configured in `configs/default.yaml`; API key comes from `.env`.
 - Licences of RAGTruth (MIT) and each model rechecked before publishing.
 - Full evaluation runs on a GPU (Colab connected from VS Code); local dev on CPU with small samples.

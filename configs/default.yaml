@@ -26,6 +26,8 @@ decision:
   number_check_enabled: true
 
 generation:
-  # App-only answer generator (OpenAI-compatible Qwen endpoint).
+  # Answer generation provider; credentials are read from GEMINI_API_KEY.
+  provider: gemini
+  model: gemini-3.8-flash
   temperature: 0.0
   max_tokens: 1024

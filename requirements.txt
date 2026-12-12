@@ -33,8 +33,8 @@ fastapi==0.115.5
 uvicorn[standard]==0.32.1
 python-multipart==0.0.12
 
-# Answer generation (OpenAI-compatible Qwen endpoint)
-openai==1.57.0
+# Answer generation (Google AI Studio / Gemini API)
+google-genai==3.9.0
 
 # Config + misc
 
