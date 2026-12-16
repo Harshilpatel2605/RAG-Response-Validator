@@ -1,13 +1,13 @@
 import pytest
 
 from src.rrv.metrics import (
-    sweep_unsupported_thresholds,
+    find_best_unsupported_threshold,
     unsupported_metrics_at_threshold,
 )
 
 
-def test_threshold_sweep_optimizes_unsupported_f1():
-    result = sweep_unsupported_thresholds(
+def test_threshold_comparison_optimizes_unsupported_f1():
+    result = find_best_unsupported_threshold(
         scores=[0.2, 0.3, 0.7, 0.8],
         labels=[1, 1, 0, 0],
     )
@@ -18,14 +18,14 @@ def test_threshold_sweep_optimizes_unsupported_f1():
     assert result["recall_unsupported"] == 1.0
 
 
-def test_threshold_sweep_rejects_mismatched_inputs():
+def test_threshold_comparison_rejects_mismatched_inputs():
     with pytest.raises(ValueError, match="same length"):
-        sweep_unsupported_thresholds([0.2], [0, 1])
+        find_best_unsupported_threshold([0.2], [0, 1])
 
 
-def test_threshold_sweep_rejects_non_binary_labels():
+def test_threshold_comparison_rejects_non_binary_labels():
     with pytest.raises(ValueError, match="0 .* or 1"):
-        sweep_unsupported_thresholds([0.2], [2])
+        find_best_unsupported_threshold([0.2], [2])
 
 
 def test_metrics_at_threshold_reports_temporary_configuration_score():

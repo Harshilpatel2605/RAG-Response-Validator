@@ -1,6 +1,6 @@
 import pytest
 
-from src.rrv.signals.minicheck_signal import score_support
+from src.rrv.signals.minicheck_signal import load_minicheck, score_support
 
 
 class FakeMiniCheck:
@@ -30,3 +30,56 @@ def test_score_support_rejects_unexpected_library_result():
 
     with pytest.raises(RuntimeError, match="unexpected"):
         score_support(BrokenMiniCheck(), docs=["Evidence"], claims=["Claim"])
+
+
+def test_load_minicheck_passes_offload_folder_and_restores_loader(
+    tmp_path, monkeypatch
+):
+    import minicheck.inference as minicheck_inference
+    import minicheck.minicheck as minicheck_module
+
+    calls = []
+
+    def fake_from_pretrained(*args, **kwargs):
+        calls.append((args, kwargs.copy()))
+        return "loaded model"
+
+    class FakeMiniCheck:
+        def __init__(self, model_name, cache_dir, batch_size):
+            self.model = minicheck_inference.AutoModelForSeq2SeqLM.from_pretrained(
+                "checkpoint",
+                cache_dir=cache_dir,
+                device_map="auto",
+            )
+
+    monkeypatch.setattr(
+        minicheck_module,
+        "MiniCheck",
+        FakeMiniCheck,
+    )
+    monkeypatch.setattr(
+        minicheck_inference.AutoModelForSeq2SeqLM,
+        "from_pretrained",
+        fake_from_pretrained,
+    )
+    monkeypatch.setenv("HF_HUB_OFFLINE", "0")
+    monkeypatch.setenv("TRANSFORMERS_OFFLINE", "0")
+
+    scorer = load_minicheck("flan-t5-large", cache_dir=tmp_path)
+
+    assert isinstance(scorer, FakeMiniCheck)
+    assert calls == [
+        (
+            ("checkpoint",),
+            {
+                "cache_dir": str(tmp_path),
+                "device_map": "auto",
+                "offload_folder": str(tmp_path / "offload"),
+            },
+        )
+    ]
+    assert (tmp_path / "offload").is_dir()
+    assert (
+        minicheck_inference.AutoModelForSeq2SeqLM.from_pretrained
+        is fake_from_pretrained
+    )

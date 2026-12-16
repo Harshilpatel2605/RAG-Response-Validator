@@ -218,6 +218,52 @@
         line-height: 1.5;
       }
 
+      .progress-indicator {
+        margin-top: 9px;
+      }
+
+      .progress-track {
+        height: 6px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #e5edf3;
+        box-shadow: inset 0 0 0 1px rgb(34 72 102 / 4%);
+      }
+
+      .progress-fill {
+        display: block;
+        width: 28%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #245f86, #65b5bd);
+        box-shadow: 0 0 10px rgb(55 129 157 / 24%);
+        animation: progress-slide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+
+      .progress-label {
+        margin: 6px 0 0;
+        color: #718198;
+        font-size: 11px;
+        line-height: 1.4;
+      }
+
+      @keyframes progress-slide {
+        from { transform: translateX(-110%); }
+        to { transform: translateX(360%); }
+      }
+
+      .progress-indicator[hidden] {
+        display: none;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .progress-fill {
+          width: 28%;
+          margin: 0 auto;
+          animation: none;
+        }
+      }
+
       [data-error="true"] {
         color: #a43838 !important;
       }
@@ -294,10 +340,32 @@
         box-shadow: 0 0 0 3px rgb(59 114 154 / 12%);
       }
 
-      #preview {
+      .source-text {
         min-height: 180px;
+        max-height: min(460px, 60vh);
+        overflow: auto;
+        padding: 12px 13px;
+        border: 1px solid #ccd7e2;
+        border-radius: 7px;
+        outline: none;
         color: #566a7e;
         background: #fbfcfd;
+        font-size: 13px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .source-text:focus-visible {
+        border-color: #5282a5;
+        box-shadow: 0 0 0 3px rgb(59 114 154 / 12%);
+      }
+
+      .source-highlight {
+        border-radius: 2px;
+        color: inherit;
+        background: #fff0b8;
+        box-shadow: 0 0 0 2px #fff0b8;
       }
 
       .mode-switch {
@@ -362,9 +430,39 @@
         white-space: pre-wrap;
       }
 
+      .answer-sentence {
+        border-radius: 3px;
+        cursor: pointer;
+        transition: background-color 120ms ease;
+      }
+
+      .answer-sentence:hover,
+      .answer-sentence:focus-visible,
+      .answer-sentence[aria-pressed="true"] {
+        outline: none;
+        background: #fff0b8;
+        box-shadow: 0 0 0 2px #fff0b8;
+      }
+
       .evidence-card {
         margin-top: 9px;
         padding: 12px 13px;
+      }
+
+      .evidence-toggle {
+        margin-top: 10px;
+        color: #45627b;
+        font-size: 12px;
+      }
+
+      .evidence-toggle summary {
+        width: fit-content;
+        cursor: pointer;
+      }
+
+      .evidence-toggle summary:focus-visible {
+        outline: 3px solid rgb(59 114 154 / 24%);
+        outline-offset: 3px;
       }
 
       .evidence-label {
@@ -521,9 +619,15 @@
           </form>
 
           <p id="upload-status" role="status" aria-live="polite">Choose a file to begin.</p>
+          <div id="upload-progress" class="progress-indicator" hidden>
+            <div class="progress-track" role="progressbar" aria-label="Uploading and extracting document" aria-valuetext="In progress">
+              <span class="progress-fill"></span>
+            </div>
+            <p class="progress-label">Extracting text and preparing its index…</p>
+          </div>
 
           <div id="source-empty" class="source-empty">
-            <p>Your extracted document will appear here. It stays in this browser session and is not saved.</p>
+            <p>The source text stays in this browser for display. A temporary search index is kept in server memory for up to 30 minutes; it is never written to disk and clears when the app restarts.</p>
           </div>
 
           <section id="source-content" hidden aria-label="Extracted source text">
@@ -531,8 +635,14 @@
               <p id="filename" class="file-name"></p>
               <p id="file-stats" class="file-stats"></p>
             </div>
-            <label class="field-label" for="preview">Extracted text</label>
-            <textarea id="preview" readonly></textarea>
+            <p id="preview-label" class="field-label">Extracted text</p>
+            <div
+              id="preview"
+              class="source-text"
+              role="region"
+              aria-labelledby="preview-label"
+              tabindex="0"
+            ></div>
           </section>
         </section>
 
@@ -582,10 +692,17 @@
               </button>
             </form>
             <p id="ask-status" role="status" aria-live="polite"></p>
+            <div id="ask-progress" class="progress-indicator" hidden>
+              <div class="progress-track" role="progressbar" aria-label="Processing question" aria-valuetext="In progress">
+                <span class="progress-fill"></span>
+              </div>
+              <p class="progress-label">Preparing request…</p>
+            </div>
             <section id="ask-output" hidden aria-label="Generated answer and validation">
               <div class="answer-card">
                 <h3>Generated answer</h3>
                 <p id="generated-answer" class="answer-text"></p>
+                <p class="result-detail">Click a sentence to pin its supporting text.</p>
               </div>
               <h3 class="evidence-heading">Evidence used to answer</h3>
               <div id="question-evidence"></div>
@@ -613,6 +730,12 @@
               </button>
             </form>
             <p id="check-status" role="status" aria-live="polite"></p>
+            <div id="check-progress" class="progress-indicator" hidden>
+              <div class="progress-track" role="progressbar" aria-label="Checking answer" aria-valuetext="In progress">
+                <span class="progress-fill"></span>
+              </div>
+              <p class="progress-label">Preparing request…</p>
+            </div>
             <section id="check-output" hidden aria-label="Answer validation results">
               <div id="check-verdicts"></div>
             </section>
@@ -621,7 +744,7 @@
       </main>
 
       <p class="footer-note">
-        This app doesn't save documents or answers; refreshing clears this session.
+        Answers aren't saved. The temporary document index remains in server memory for up to 30 minutes; refreshing clears the browser view, not the index.
       </p>
     </div>
 
@@ -630,6 +753,7 @@
       const fileInput = document.getElementById("file");
       const uploadButton = document.getElementById("upload-button");
       const uploadStatus = document.getElementById("upload-status");
+      const uploadProgress = document.getElementById("upload-progress");
       const sourceEmpty = document.getElementById("source-empty");
       const sourceContent = document.getElementById("source-content");
       const filename = document.getElementById("filename");
@@ -641,6 +765,8 @@
       const checkButton = document.getElementById("check-button");
       const askStatus = document.getElementById("ask-status");
       const checkStatus = document.getElementById("check-status");
+      const askProgress = document.getElementById("ask-progress");
+      const checkProgress = document.getElementById("check-progress");
       const askOutput = document.getElementById("ask-output");
       const checkOutput = document.getElementById("check-output");
       const generatedAnswer = document.getElementById("generated-answer");
@@ -653,6 +779,9 @@
       let uploading = false;
       let checking = false;
       let uploadedCurrentFile = false;
+      let sourceText = "";
+      let selectedSentence = null;
+      let selectedEvidence = null;
 
       function updateControls() {
         const hasDocument = Boolean(extractedDocument);
@@ -669,12 +798,218 @@
         element.dataset.error = String(isError);
       }
 
+      async function readApiResponse(response, fallbackMessage) {
+        const body = await response.text();
+        let data;
+        try {
+          data = body ? JSON.parse(body) : {};
+        } catch {
+          if (!response.ok) {
+            const message = body.trim();
+            throw new Error(
+              message && !message.startsWith("<")
+                ? message
+                : `${fallbackMessage} (HTTP ${response.status}).`,
+            );
+          }
+          throw new Error(
+            `The server returned an invalid response (HTTP ${response.status}).`,
+          );
+        }
+
+        if (!response.ok) {
+          throw new Error(data.detail || fallbackMessage);
+        }
+        return data;
+      }
+
+      function startProgress(progress, requestId) {
+        const label = progress.querySelector(".progress-label");
+        const controller = new AbortController();
+        progress.hidden = false;
+
+        async function poll() {
+          while (!controller.signal.aborted) {
+            try {
+              const response = await fetch(`/api/progress/${requestId}`, {
+                signal: controller.signal,
+              });
+              if (response.ok) {
+                const status = await response.json();
+                label.textContent = status.message;
+                progress.dataset.stage = status.stage;
+              } else if (response.status !== 404) {
+                label.textContent = "Progress updates are temporarily unavailable.";
+              }
+            } catch (error) {
+              if (error.name === "AbortError") {
+                return;
+              }
+              label.textContent = "Progress updates are temporarily unavailable.";
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+          }
+        }
+
+        void poll();
+        return () => controller.abort();
+      }
+
       function activateMode(mode) {
         for (const tab of modeTabs) {
           const selected = tab.dataset.mode === mode;
           tab.setAttribute("aria-selected", String(selected));
           document.getElementById(`${tab.dataset.mode}-panel`).hidden = !selected;
         }
+      }
+
+      function normalizeWhitespace(text) {
+        return text.replace(/\s+/gu, " ").trim();
+      }
+
+      function sourceWithOffsets(text) {
+        let normalized = "";
+        const offsets = [];
+        for (let index = 0; index < text.length; index += 1) {
+          if (/\s/u.test(text[index])) {
+            if (normalized && !normalized.endsWith(" ")) {
+              normalized += " ";
+              offsets.push(index);
+            }
+          } else {
+            normalized += text[index];
+            offsets.push(index);
+          }
+        }
+        if (normalized.endsWith(" ")) {
+          normalized = normalized.slice(0, -1);
+          offsets.pop();
+        }
+        return {normalized, offsets};
+      }
+
+      function evidenceRanges(evidence) {
+        const source = sourceWithOffsets(sourceText);
+        const ranges = [];
+        for (const passage of evidence) {
+          const passageText = normalizeWhitespace(passage.text);
+          if (!passageText) {
+            continue;
+          }
+          const passageStart = source.normalized.indexOf(passageText);
+          const sentenceParts = passageText.split(/(?<=[.!?])\s+/u);
+          let passageOffset = 0;
+          for (const sentence of sentenceParts) {
+            const sentenceStart = passageText.indexOf(sentence, passageOffset);
+            passageOffset = sentenceStart + sentence.length;
+            const normalizedStart =
+              passageStart >= 0
+                ? passageStart + sentenceStart
+                : source.normalized.indexOf(sentence);
+            if (normalizedStart < 0 || !sentence.length) {
+              continue;
+            }
+            const start = source.offsets[normalizedStart];
+            const end = source.offsets[normalizedStart + sentence.length - 1] + 1;
+            ranges.push({start, end});
+          }
+        }
+        ranges.sort((left, right) => left.start - right.start);
+        return ranges.reduce((merged, range) => {
+          const previous = merged[merged.length - 1];
+          if (previous && range.start <= previous.end) {
+            previous.end = Math.max(previous.end, range.end);
+          } else {
+            merged.push({...range});
+          }
+          return merged;
+        }, []);
+      }
+
+      function renderSource(ranges = []) {
+        preview.replaceChildren();
+        let cursor = 0;
+        for (const range of ranges) {
+          preview.append(document.createTextNode(sourceText.slice(cursor, range.start)));
+          const highlighted = document.createElement("mark");
+          highlighted.className = "source-highlight";
+          highlighted.textContent = sourceText.slice(range.start, range.end);
+          preview.append(highlighted);
+          cursor = range.end;
+        }
+        preview.append(document.createTextNode(sourceText.slice(cursor)));
+      }
+
+      function highlightEvidence(evidence) {
+        renderSource(evidenceRanges(evidence));
+      }
+
+      function restoreEvidenceHighlight() {
+        if (selectedEvidence) {
+          highlightEvidence(selectedEvidence);
+        } else {
+          renderSource();
+        }
+      }
+
+      function clearSelectedEvidence() {
+        if (selectedSentence) {
+          selectedSentence.setAttribute("aria-pressed", "false");
+        }
+        selectedSentence = null;
+        selectedEvidence = null;
+        renderSource();
+      }
+
+      function attachEvidenceHighlight(element, evidence) {
+        element.tabIndex = 0;
+        element.setAttribute("role", "button");
+        element.setAttribute("aria-pressed", "false");
+        element.addEventListener("pointerenter", () => highlightEvidence(evidence));
+        element.addEventListener("pointerleave", restoreEvidenceHighlight);
+        element.addEventListener("focus", () => highlightEvidence(evidence));
+        element.addEventListener("blur", restoreEvidenceHighlight);
+        element.addEventListener("click", () => {
+          if (selectedSentence === element) {
+            clearSelectedEvidence();
+            return;
+          }
+          if (selectedSentence && selectedSentence !== element) {
+            selectedSentence.setAttribute("aria-pressed", "false");
+          }
+          selectedSentence = element;
+          selectedEvidence = evidence;
+          element.setAttribute("aria-pressed", "true");
+          highlightEvidence(evidence);
+        });
+        element.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            element.click();
+          }
+        });
+      }
+
+      function renderGeneratedAnswer(answer, validation) {
+        clearSelectedEvidence();
+        generatedAnswer.replaceChildren();
+        let cursor = 0;
+        for (const item of validation.sentences) {
+          const start = answer.indexOf(item.sentence, cursor);
+          if (start < 0) {
+            generatedAnswer.textContent = answer;
+            return;
+          }
+          generatedAnswer.append(document.createTextNode(answer.slice(cursor, start)));
+          const sentence = document.createElement("span");
+          sentence.className = "answer-sentence";
+          sentence.textContent = item.sentence;
+          sentence.title = "Hover or focus to highlight supporting text in the source.";
+          attachEvidenceHighlight(sentence, item.evidence);
+          generatedAnswer.append(sentence);
+          cursor = start + item.sentence.length;
+        }
+        generatedAnswer.append(document.createTextNode(answer.slice(cursor)));
       }
 
       function addEvidence(container, evidence) {
@@ -687,6 +1022,12 @@
           return;
         }
 
+        const details = document.createElement("details");
+        details.className = "evidence-toggle";
+        const summary = document.createElement("summary");
+        const passageLabel = evidence.length === 1 ? "passage" : "passages";
+        summary.textContent = `Show ${evidence.length} retrieved ${passageLabel}`;
+        const passages = document.createElement("div");
         evidence.forEach((item, index) => {
           const card = document.createElement("article");
           card.className = "evidence-card";
@@ -697,8 +1038,10 @@
           text.className = "evidence-text";
           text.textContent = item.text;
           card.append(label, text);
-          container.append(card);
+          passages.append(card);
         });
+        details.append(summary, passages);
+        container.append(details);
       }
 
       function renderValidation(container, summary, validation) {
@@ -722,12 +1065,30 @@
           const sentence = document.createElement("p");
           sentence.className = "result-sentence";
           sentence.textContent = item.sentence;
+          attachEvidenceHighlight(sentence, item.evidence);
 
           const score = document.createElement("p");
           score.className = "result-detail";
           score.textContent = `MiniCheck support score: ${item.support_score.toFixed(3)}`;
 
           card.append(verdict, sentence, score);
+          if (item.number_check?.enabled) {
+            const numberCheck = document.createElement("p");
+            numberCheck.className = "result-detail";
+            if (item.number_check.passed === null) {
+              numberCheck.textContent = "Number check: skipped because no evidence was retrieved.";
+            } else if (item.number_check.missing_numbers.length) {
+              numberCheck.textContent =
+                `Number check: ${item.number_check.enforced ? "unsupported" : "review"} — value(s) not found in evidence: ` +
+                `${item.number_check.missing_numbers.join(", ")}.`;
+            } else if (item.number_check.checked_numbers.length) {
+              numberCheck.textContent =
+                `Number check: all ${item.number_check.checked_numbers.length} numeric value(s) found in evidence.`;
+            } else {
+              numberCheck.textContent = "Number check: no numeric values in this sentence.";
+            }
+            card.append(numberCheck);
+          }
           if (item.reason) {
             const reason = document.createElement("p");
             reason.className = "result-detail";
@@ -735,21 +1096,24 @@
             card.append(reason);
           }
 
-          const evidenceHeading = document.createElement("p");
-          evidenceHeading.className = "evidence-heading";
-          evidenceHeading.textContent = `Supporting passages (${item.evidence.length})`;
           const evidenceContainer = document.createElement("div");
-          card.append(evidenceHeading, evidenceContainer);
+          card.append(evidenceContainer);
           addEvidence(evidenceContainer, item.evidence);
           container.append(card);
         }
       }
 
       fileInput.addEventListener("change", () => {
+        clearSelectedEvidence();
         extractedDocument = null;
         uploadedCurrentFile = false;
         questionInput.value = "";
         answerInput.value = "";
+        uploadProgress.hidden = true;
+        askProgress.hidden = true;
+        checkProgress.hidden = true;
+        sourceText = "";
+        renderSource();
         sourceContent.hidden = true;
         sourceEmpty.hidden = false;
         askOutput.hidden = true;
@@ -774,6 +1138,7 @@
       }
 
       questionInput.addEventListener("input", () => {
+        clearSelectedEvidence();
         askOutput.hidden = true;
         setStatus(askStatus, "");
         updateControls();
@@ -791,8 +1156,9 @@
         }
 
         uploading = true;
-        uploadButton.textContent = "Extracting text…";
-        setStatus(uploadStatus, "Uploading and extracting text…");
+        uploadProgress.hidden = false;
+        uploadButton.textContent = "Preparing document…";
+        setStatus(uploadStatus, "Uploading, extracting text, and preparing its index…");
         updateControls();
 
         const formData = new FormData();
@@ -802,10 +1168,10 @@
             method: "POST",
             body: formData,
           });
-          const data = await response.json();
-          if (!response.ok) {
-            throw new Error(data.detail || "The document could not be processed.");
-          }
+          const data = await readApiResponse(
+            response,
+            "The document could not be processed.",
+          );
 
           extractedDocument = data;
           uploadedCurrentFile = true;
@@ -814,10 +1180,11 @@
           fileStats.textContent =
             `${data.word_count.toLocaleString()} words · ` +
             `${data.char_count.toLocaleString()} characters${pages}`;
-          preview.value = data.text;
+          sourceText = data.text;
+          renderSource();
           sourceContent.hidden = false;
           sourceEmpty.hidden = true;
-          setStatus(uploadStatus, "Text extracted. Choose a workflow to continue.");
+          setStatus(uploadStatus, "Text extracted and indexed. Choose a workflow to continue.");
           askOutput.hidden = true;
           checkOutput.hidden = true;
         } catch (error) {
@@ -825,6 +1192,7 @@
           setStatus(uploadStatus, error.message, true);
         } finally {
           uploading = false;
+          uploadProgress.hidden = true;
           uploadButton.textContent = uploadedCurrentFile
             ? "Text extracted"
             : "Upload and extract text";
@@ -842,21 +1210,24 @@
         askOutput.hidden = true;
         setStatus(askStatus, "Finding evidence, generating an answer, and checking it…");
         updateControls();
+        const requestId = crypto.randomUUID();
+        const stopProgress = startProgress(askProgress, requestId);
         try {
           const response = await fetch("/api/ask", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({
-              document: extractedDocument.text,
+              document_id: extractedDocument.document_id,
               question: questionInput.value,
+              request_id: requestId,
             }),
           });
-          const data = await response.json();
-          if (!response.ok) {
-            throw new Error(data.detail || "The question could not be answered.");
-          }
+          const data = await readApiResponse(
+            response,
+            "The question could not be answered.",
+          );
 
-          generatedAnswer.textContent = data.answer;
+          renderGeneratedAnswer(data.answer, data.validation);
           addEvidence(questionEvidence, data.evidence);
           renderValidation(
             askVerdicts,
@@ -869,6 +1240,8 @@
           setStatus(askStatus, error.message, true);
         } finally {
           checking = false;
+          stopProgress();
+          askProgress.hidden = true;
           updateControls();
         }
       });
@@ -883,19 +1256,22 @@
         checkOutput.hidden = true;
         setStatus(checkStatus, "Retrieving evidence and checking each sentence…");
         updateControls();
+        const requestId = crypto.randomUUID();
+        const stopProgress = startProgress(checkProgress, requestId);
         try {
           const response = await fetch("/api/validate", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({
-              document: extractedDocument.text,
+              document_id: extractedDocument.document_id,
               answer: answerInput.value,
+              request_id: requestId,
             }),
           });
-          const data = await response.json();
-          if (!response.ok) {
-            throw new Error(data.detail || "The answer could not be checked.");
-          }
+          const data = await readApiResponse(
+            response,
+            "The answer could not be checked.",
+          );
 
           const summary = document.createElement("p");
           summary.className = "result-detail";
@@ -906,6 +1282,8 @@
           setStatus(checkStatus, error.message, true);
         } finally {
           checking = false;
+          stopProgress();
+          checkProgress.hidden = true;
           updateControls();
         }
       });

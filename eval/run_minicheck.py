@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from rrv.chunk import chunk_text
 from rrv.metrics import (
-    sweep_unsupported_thresholds,
+    find_best_unsupported_threshold,
     unsupported_metrics_at_threshold,
 )
 from rrv.retrieve import ChunkRetriever, load_embedding_model
@@ -43,6 +43,18 @@ def write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
             file.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
+def set_similarity_threshold(
+    retrieval_config: dict[str, Any], threshold: float | None
+) -> None:
+    if retrieval_config["mode"] not in {"semantic", "hybrid"}:
+        raise ValueError(
+            "The BGE similarity threshold applies only to semantic or hybrid retrieval."
+        )
+    if threshold is not None and not 0 <= threshold <= 1:
+        raise ValueError("The BGE similarity threshold must be between 0 and 1.")
+    retrieval_config["similarity_threshold"] = threshold
+
+
 def run_dev(
     data_dir: Path,
     config: dict[str, Any],
@@ -52,11 +64,24 @@ def run_dev(
     embedding_device: str | None,
     seed: int,
     max_examples: int | None,
+    split: str = "dev",
+    tune_minicheck_threshold: bool | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    examples = read_jsonl(data_dir / "dev.jsonl")
+    if split not in {"dev", "test"}:
+        raise ValueError("split must be 'dev' or 'test'.")
+    if tune_minicheck_threshold is None:
+        tune_minicheck_threshold = split == "dev"
+    if split == "test" and tune_minicheck_threshold:
+        raise ValueError("The MiniCheck threshold must not be tuned on test.")
+    if split == "test" and max_examples is not None:
+        raise ValueError("Test evaluation must use the full held-out split.")
+
+    examples = read_jsonl(data_dir / f"{split}.jsonl")
     if not examples:
-        raise ValueError(f"No dev examples found in {data_dir}. Run data/prepare.py first.")
-    full_dev_sentence_count = len(examples)
+        raise ValueError(
+            f"No {split} examples found in {data_dir}. Run data/prepare.py first."
+        )
+    full_split_sentence_count = len(examples)
     if max_examples is not None:
         if max_examples < 1:
             raise ValueError("max_examples must be at least 1.")
@@ -73,7 +98,12 @@ def run_dev(
     retrieval_mode = retrieval_config["mode"]
     top_k = int(retrieval_config["top_k"])
     rrf_k = int(retrieval_config["rrf_k"])
-    similarity_threshold = float(retrieval_config["similarity_threshold"])
+    configured_similarity_threshold = retrieval_config["similarity_threshold"]
+    similarity_threshold = (
+        float(configured_similarity_threshold)
+        if configured_similarity_threshold is not None
+        else None
+    )
 
     evidence_ids = list(
         dict.fromkeys(str(example["evidence_id"]) for example in examples)
@@ -93,7 +123,7 @@ def run_dev(
 
     embedder = None
     embeddings_by_id = {}
-    if retrieval_mode in {"dense", "hybrid"}:
+    if retrieval_mode in {"semantic", "hybrid"}:
         embedder = load_embedding_model(
             retrieval_config["embedding_model"],
             device=embedding_device,
@@ -127,20 +157,24 @@ def run_dev(
             chunk_embeddings=embeddings_by_id.get(evidence_id),
             similarity_threshold=(
                 similarity_threshold
-                if retrieval_mode in {"dense", "hybrid"}
+                if retrieval_mode in {"semantic", "hybrid"}
                 else None
             ),
         )
 
     retrieved_by_example = []
+    max_semantic_similarities = []
     docs_to_score = []
     claims_to_score = []
     score_positions = []
     support_scores = [0.0] * len(examples)
     for position, example in enumerate(examples):
         evidence_id = str(example["evidence_id"])
-        retrieved = retrievers[evidence_id].search(str(example["sentence"]))
+        retrieved, max_semantic_similarity = retrievers[
+            evidence_id
+        ].search_with_diagnostics(str(example["sentence"]))
         retrieved_by_example.append(retrieved)
+        max_semantic_similarities.append(max_semantic_similarity)
         if not retrieved:
             continue
 
@@ -167,7 +201,11 @@ def run_dev(
             support_scores[position] = score
 
     labels = [int(example["label"]) for example in examples]
-    metrics = sweep_unsupported_thresholds(support_scores, labels)
+    metrics = (
+        find_best_unsupported_threshold(support_scores, labels)
+        if tune_minicheck_threshold
+        else None
+    )
     configured_threshold = float(minicheck_config["support_threshold"])
     configured_metrics = unsupported_metrics_at_threshold(
         support_scores,
@@ -182,27 +220,32 @@ def run_dev(
             "sentence_id": int(example["sentence_id"]),
             "label": label,
             "support_score": score,
+            "max_semantic_similarity": max_similarity,
             "retrieved_chunk_indices": [result.index for result in retrieved],
         }
-        for example, label, score, retrieved in zip(
-            examples, labels, support_scores, retrieved_by_example
+        for example, label, score, max_similarity, retrieved in zip(
+            examples,
+            labels,
+            support_scores,
+            max_semantic_similarities,
+            retrieved_by_example,
         )
     ]
     result = {
-        "split": "dev",
-        "sampled": len(examples) < full_dev_sentence_count,
+        "split": split,
+        "sampled": len(examples) < full_split_sentence_count,
         "method": "MiniCheck on top-k retrieved evidence chunks",
         "retrieval_mode": retrieval_mode,
         "top_k": top_k,
         "rrf_k": rrf_k,
         "embedding_model": (
             retrieval_config["embedding_model"]
-            if retrieval_mode in {"dense", "hybrid"}
+            if retrieval_mode in {"semantic", "hybrid"}
             else None
         ),
         "bge_similarity_threshold": (
             similarity_threshold
-            if retrieval_mode in {"dense", "hybrid"}
+            if retrieval_mode in {"semantic", "hybrid"}
             else None
         ),
         "minicheck_model": model_name,
@@ -210,23 +253,36 @@ def run_dev(
         "metrics_at_configured_threshold": configured_metrics,
         "seed": seed,
         "sentence_count": len(examples),
-        "full_dev_sentence_count": full_dev_sentence_count,
+        f"full_{split}_sentence_count": full_split_sentence_count,
         "unsupported_sentence_count": sum(labels),
         "evidence_document_count": len(evidence_ids),
         "evidence_chunk_count": sum(len(chunks) for chunks in chunks_by_id.values()),
         "retrieval_miss_count": sum(not retrieved for retrieved in retrieved_by_example),
-        "tuned_minicheck_threshold": metrics["threshold"],
+        "retrieval_miss_supported_count": sum(
+            label == 0
+            for label, retrieved in zip(labels, retrieved_by_example)
+            if not retrieved
+        ),
+        "retrieval_miss_unsupported_count": sum(
+            label == 1
+            for label, retrieved in zip(labels, retrieved_by_example)
+            if not retrieved
+        ),
+        "tuned_minicheck_threshold": (
+            metrics["threshold"] if metrics is not None else None
+        ),
         "metrics_at_tuned_threshold": metrics,
-        **metrics,
+        **(metrics or {}),
     }
     return result, score_records
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Score MiniCheck on dev and tune its unsupported threshold."
+        description="Evaluate MiniCheck on dev, or measure once on held-out test."
     )
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "processed")
+    parser.add_argument("--split", choices=["dev", "test"], default="dev")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument(
         "--max-examples",
@@ -235,10 +291,21 @@ def main() -> None:
     )
     parser.add_argument(
         "--retrieval-mode",
-        choices=["none", "bm25", "dense", "hybrid"],
+        choices=["bm25", "semantic", "hybrid"],
         help="Override the configured retrieval mode.",
     )
     parser.add_argument("--top-k", type=int, help="Override the configured top-k.")
+    threshold_options = parser.add_mutually_exclusive_group()
+    threshold_options.add_argument(
+        "--similarity-threshold",
+        type=float,
+        help="Override the BGE similarity threshold for semantic or hybrid retrieval.",
+    )
+    threshold_options.add_argument(
+        "--disable-similarity-threshold",
+        action="store_true",
+        help="Return top-k evidence without applying the BGE similarity threshold.",
+    )
     parser.add_argument(
         "--embedding-device",
         help="Device for BGE, e.g. cuda or cpu. Defaults to SentenceTransformers auto.",
@@ -249,6 +316,14 @@ def main() -> None:
 
     if args.batch_size < 1:
         parser.error("--batch-size must be at least 1")
+    if args.split == "test" and args.max_examples is not None:
+        parser.error("--max-examples is only available for dev.")
+    if args.split == "test" and (
+        args.similarity_threshold is not None or args.disable_similarity_threshold
+    ):
+        parser.error(
+            "Do not override the BGE similarity threshold during held-out test evaluation."
+        )
 
     with (ROOT / "configs" / "default.yaml").open(encoding="utf-8") as file:
         config = yaml.safe_load(file)
@@ -257,6 +332,16 @@ def main() -> None:
         config["retrieval"]["mode"] = args.retrieval_mode
     if args.top_k is not None:
         config["retrieval"]["top_k"] = args.top_k
+    if args.disable_similarity_threshold or args.similarity_threshold is not None:
+        threshold = (
+            None
+            if args.disable_similarity_threshold
+            else args.similarity_threshold
+        )
+        try:
+            set_similarity_threshold(config["retrieval"], threshold)
+        except ValueError as error:
+            parser.error(str(error))
 
     minicheck_config = config["models"]["minicheck"]
     cache_dir = Path(minicheck_config["cache_dir"])
@@ -272,18 +357,20 @@ def main() -> None:
         embedding_device=args.embedding_device,
         seed=int(config["seed"]),
         max_examples=args.max_examples,
+        split=args.split,
+        tune_minicheck_threshold=args.split == "dev",
     )
     suffix = "sample" if result["sampled"] else "full"
     output_path = (
         args.output
-        or ROOT / "results" / f"minicheck_retrieval_dev_{suffix}.json"
+        or ROOT / "results" / f"minicheck_retrieval_{args.split}_{suffix}.json"
     )
     scores_path = (
         args.scores_output
         or ROOT
         / "data"
         / "processed"
-        / f"minicheck_retrieval_dev_{suffix}_scores.jsonl"
+        / f"minicheck_retrieval_{args.split}_{suffix}_scores.jsonl"
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -292,21 +379,26 @@ def main() -> None:
         file.write("\n")
     write_jsonl(scores_path, score_records)
 
-    print(
+    metrics = result["metrics_at_configured_threshold"]
+    summary = (
         f"MiniCheck {result['split']} "
         f"{'sample' if result['sampled'] else 'full'}: "
-        f"F1={result['f1_unsupported']:.4f}, "
-        f"precision={result['precision_unsupported']:.4f}, "
-        f"recall={result['recall_unsupported']:.4f}, "
-        f"MiniCheck threshold={result['tuned_minicheck_threshold']:.2f}, "
-        f"configured temporary={result['configured_minicheck_threshold']:.2f}"
+        f"F1={metrics['f1_unsupported']:.4f}, "
+        f"precision={metrics['precision_unsupported']:.4f}, "
+        f"recall={metrics['recall_unsupported']:.4f}, "
+        f"configured MiniCheck threshold={result['configured_minicheck_threshold']:.2f}"
     )
+    if result["tuned_minicheck_threshold"] is not None:
+        summary += (
+            f", dev-tuned threshold={result['tuned_minicheck_threshold']:.2f}"
+        )
+    print(summary)
     print(
         f"Sentences: {result['sentence_count']}; "
         f"unsupported gold labels: {result['unsupported_sentence_count']}"
     )
     print(f"Metrics written to {output_path}")
-    print(f"Raw dev scores written to {scores_path}")
+    print(f"Raw {args.split} scores written to {scores_path}")
 
 
 if __name__ == "__main__":

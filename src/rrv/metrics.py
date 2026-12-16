@@ -37,7 +37,7 @@ def unsupported_metrics_at_threshold(
     }
 
 
-def sweep_unsupported_thresholds(
+def find_best_unsupported_threshold(
     scores: list[float], labels: list[int]
 ) -> dict[str, Any]:
     best = None
@@ -49,5 +49,5 @@ def sweep_unsupported_thresholds(
             best = candidate
 
     if best is None:
-        raise RuntimeError("No threshold candidates were evaluated.")
+        raise RuntimeError("No threshold candidates were compared.")
     return best

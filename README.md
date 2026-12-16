@@ -46,7 +46,7 @@ You can pre-download them now so later runs are offline and fast.
 | Model | HF repo | Used for | Licence |
 |-------|---------|----------|---------|
 | **MiniCheck-Flan-T5-Large** | `lytang/MiniCheck-Flan-T5-Large` | Support/entailment signal (primary) | Apache-2.0 (code), weights on HF |
-| **BAAI/bge-small-en-v1.5** | `BAAI/bge-small-en-v1.5` | Dense embeddings for retrieval | MIT |
+| **BAAI/bge-small-en-v1.5** | `BAAI/bge-small-en-v1.5` | Semantic retrieval embeddings | MIT |
 
 Weights are cached to `./ckpts` (MiniCheck) and the HF cache (embeddings).
 
@@ -82,7 +82,7 @@ The preparation step keeps good-quality QA and Summary responses, converts
 annotated character spans into sentence labels, and creates a dev split by
 `source_id` from the official training data. The official test split is kept
 separate. It writes `train.jsonl`, `dev.jsonl`, `test.jsonl`, and a deduplicated
-`evidence.jsonl` under `data/processed/`. The baseline sweeps cosine-similarity
+`evidence.jsonl` under `data/processed/`. The baseline compares cosine-similarity
 thresholds on dev only and writes its F1, precision, recall, and chosen threshold
 to `results/v1_similarity_dev.json`.
 
@@ -108,6 +108,7 @@ clone command and run `!git pull origin dev` from `/content/RAG-Response-Validat
 **Cell 2 — install dependencies and confirm the GPU:**
 
 ```python
+%cd /content/RAG-Response-Validator
 !pip install -r requirements.txt
 import torch
 assert torch.cuda.is_available(), "Select a GPU runtime before continuing."
@@ -117,30 +118,95 @@ print(torch.cuda.get_device_name(0))
 **Cell 3 — prepare the evaluation split and download both model checkpoints:**
 
 ```python
-!python data/prepare.py --seed 42 --dev-fraction 0.2
+%cd /content/RAG-Response-Validator
+!python data/prepare.py --raw-dir data/raw/RAGTruth/dataset --output-dir data/processed --seed 42 --dev-fraction 0.2
+from pathlib import Path
+required_files = [
+    Path("data/processed/dev.jsonl"),
+    Path("data/processed/evidence.jsonl"),
+]
+missing_files = [str(path) for path in required_files if not path.is_file()]
+if missing_files:
+    raise FileNotFoundError(f"Data preparation did not create: {missing_files}")
+print("Prepared dev and evidence files are ready.")
+
 from huggingface_hub import snapshot_download
 snapshot_download(repo_id="lytang/MiniCheck-Flan-T5-Large", cache_dir="./ckpts")
 snapshot_download(repo_id="BAAI/bge-small-en-v1.5")
 ```
 
-**Cell 4 — run a small smoke test, then the complete dev evaluation:**
+**Cell 4 — run MiniCheck without a BGE similarity threshold, then compare thresholds offline:**
+
+Run this only after Cell 3 reports that the prepared files are ready.
 
 ```python
-!python eval/run_minicheck.py --retrieval-mode hybrid --top-k 3 --max-examples 32
+%cd /content/RAG-Response-Validator
+!python eval/run_minicheck.py --retrieval-mode hybrid --top-k 3 --disable-similarity-threshold --max-examples 32 --output results/minicheck_no_threshold_smoke.json --scores-output data/processed/minicheck_no_threshold_smoke_scores.jsonl
+!python eval/run_minicheck.py --retrieval-mode hybrid --top-k 3 --disable-similarity-threshold --output results/minicheck_retrieval_dev_no_threshold.json --scores-output data/processed/minicheck_retrieval_dev_no_threshold_scores.jsonl
+!python eval/compare_similarity_thresholds.py
+```
+
+The run without a threshold scores the same hybrid top-3 evidence for every dev
+sentence once and records each sentence's maximum BGE similarity. The comparison
+applies candidate thresholds to those saved scores without repeating BGE or
+MiniCheck inference. It reports unsupported F1, precision and recall, plus
+retrieval misses split by gold label. MiniCheck's threshold is held at the dev-tuned
+`0.20`; the BGE threshold remains a candidate until this comparison is
+reviewed. Download the full comparison output and scores from the no-threshold
+run before the Colab runtime ends:
+
+```python
+%cd /content/RAG-Response-Validator
+from google.colab import files
+files.download("results/bge_similarity_threshold_comparison_dev.json")
+files.download("results/minicheck_retrieval_dev_no_threshold.json")
+files.download("data/processed/minicheck_retrieval_dev_no_threshold_scores.jsonl")
+```
+
+After reviewing the comparison, set the selected BGE threshold in
+`configs/default.yaml`, then rerun the full dev evaluation with that threshold
+to tune MiniCheck:
+
+```python
+%cd /content/RAG-Response-Validator
 !python eval/run_minicheck.py --retrieval-mode hybrid --top-k 3
 ```
 
-The evaluator uses the configured hybrid BM25+BGE retrieval, applies the BGE
-similarity gate, and scores the retrieved top-3 chunks with MiniCheck. It reports
-metrics at the temporary MiniCheck threshold (`0.5`) and tunes a separate
-MiniCheck threshold on the full dev split. The full run writes a summary JSON
-and per-sentence score JSONL. Download both before the Colab runtime ends:
+Update `models.minicheck.support_threshold` in the config to the dev-tuned value
+reported by this run. This freezes both thresholds before test evaluation.
+Then run the held-out test once; this command reports metrics at the configured
+threshold and does **not** tune on test:
 
 ```python
-from google.colab import files
-files.download("results/minicheck_retrieval_dev_full.json")
-files.download("data/processed/minicheck_retrieval_dev_full_scores.jsonl")
+%cd /content/RAG-Response-Validator
+!python eval/run_minicheck.py --split test --output results/minicheck_retrieval_test_full.json --scores-output data/processed/minicheck_retrieval_test_full_scores.jsonl
+!python eval/evaluate_number_check.py --split test --scores-file data/processed/minicheck_retrieval_test_full_scores.jsonl --output results/minicheck_number_check_test.json
 ```
+
+Save and report the resulting metrics without changing thresholds based on
+test performance.
+
+The number-check-only dev comparison can use the existing saved baseline scores
+without loading either model:
+
+```python
+%cd /content/RAG-Response-Validator
+!python eval/evaluate_number_check.py
+```
+
+The report is written to `results/minicheck_number_check_dev.json`. The current
+number checker is advisory in the app; the report also shows what would happen
+if it were configured to hard-fail a sentence.
+
+### Calibrate the BGE similarity threshold
+
+The BGE threshold is a cosine-similarity cutoff, not a probability. Use the
+labeled dev split to compare candidate cutoffs; do not lower `0.71` by
+intuition. The full-dev run without a BGE similarity threshold followed by the
+offline comparison avoids rerunning MiniCheck for each candidate. Keep the held-out test split
+untouched until the threshold is selected and frozen. RAGTruth dev is suitable
+for this task-specific tuning; use data from other domains later to check
+whether the selected threshold generalizes.
 
 ### 1.6 Configure the Gemini API key (question mode)
 Create a free-tier Gemini API key in
@@ -168,14 +234,40 @@ question** to retrieve relevant passages, generate a Gemini answer, and check
 its sentences, or choose **Check an answer** to validate text you provide.
 Scanned/image-only PDFs are not supported because OCR has not been added.
 
-The upload endpoint extracts text and returns it with the filename and basic
-counts. `/api/ask` retrieves evidence for the question, calls Gemini with those
-excerpts, and validates the generated answer. `/api/validate` checks an answer
-you provide. Both return sentence verdicts, MiniCheck scores, and evidence. The
-local BGE and MiniCheck models are loaded on first use and reused. The current
-MiniCheck threshold is temporary (`0.5`). Neither the uploaded file nor
-extracted text is saved to disk or a database; the browser holds it in page
-memory until refreshed.
+The upload endpoint extracts text, builds its document chunks and embeddings,
+and returns the text, basic counts, and a temporary document ID. `/api/ask`
+uses that ID to retrieve evidence for the question, calls Gemini with those
+excerpts, and validates the generated answer. `/api/validate` uses the same
+index to check an answer you provide. Both return sentence verdicts, MiniCheck
+scores, and evidence. The server keeps at most 10 document indexes in memory
+for up to 30 minutes; expired indexes are periodically removed, and restarting
+the app clears them. No uploaded file, extracted text, or index is written to
+disk or a database. The browser also keeps the extracted text locally for
+display until the page is refreshed. At startup, the Gemini client and local
+validation models begin loading concurrently in the background, so the UI is
+available immediately. Upload, Ask, and validation requests wait for the
+models they need to finish loading before proceeding.
+The BGE and MiniCheck models load sequentially to limit peak memory use. If
+Gemini is not configured, the app still starts for local answer validation;
+question requests report the configuration problem. Answer-sentence evidence
+retrieval batches the sentence embeddings into one model call. The current
+MiniCheck threshold (`0.20`) is tuned on dev and still needs validation on the
+held-out test split.
+
+On low-memory systems, MiniCheck may offload model weights to `ckpts/offload`;
+allow disk space there and expect CPU inference to be slower.
+
+The browser shows an indeterminate progress bar while upload, answer generation,
+or validation is running. During question and validation requests, the small
+label below the bar updates with the current backend stage. Progress is checked
+once per second; successful progress-poll requests are omitted from Uvicorn's
+access log, while failures and normal API requests remain visible. The app does
+not estimate a percentage. The Uvicorn console prints concise `[rrv]` stage
+logs for extraction, model loading, retrieval, Gemini generation, MiniCheck
+scoring, and final verdict counts. Per-stage elapsed times include the Gemini
+generation call, so its latency is visible separately from local retrieval and
+validation. These logs include timings and counts, not document text, questions,
+answers, or API keys.
 
 ---
 
@@ -196,7 +288,7 @@ rag-response-validator/
     signals/  similarity.py  minicheck_signal.py  numbers.py
     api.py
   eval/
-    run_eval.py  sweep_threshold.py  metrics.py  make_ablation.py
+    run_eval.py  compare_similarity_thresholds.py  metrics.py  make_ablation.py
   ui/index.html
   notebooks/colab_eval.ipynb
   tests/
@@ -214,15 +306,15 @@ The manual-check mode starts directly with the supplied answer.
 Per answer sentence:
 1. **Chunk** the document (~200 words, ~40 overlap, sentence-aligned).
 2. **Split** the answer into sentences (handles numbered/bulleted lists).
-3. **Retrieve** evidence: hybrid search (dense `bge-small` + BM25, fused by RRF), top-k chunks.
+3. **Retrieve** evidence: hybrid search (semantic BGE + BM25, fused by RRF), top-k chunks.
 4. **Score** support with MiniCheck (probability of "supported").
-5. **Number check**: any number in the sentence missing from the evidence forces unsupported.
-6. **Decide**: `unsupported = support_score < threshold` (threshold tuned on dev).
+5. **Number check**: digit-form values absent from retrieved evidence are flagged for review. Hard-fail behavior is configurable and disabled by default.
+6. **Decide**: no evidence or a support score below the configured threshold is unsupported. A numeric mismatch changes the verdict only when strict number checking is enabled.
 
 The retrieval implementation is in `src/rrv/retrieve.py`. It supports no
-retrieval, BM25, dense BGE similarity, and hybrid BM25+dense ranking. Hybrid mode
-uses reciprocal-rank fusion. In dense and hybrid modes, the configured BGE
-similarity threshold is a separate gate: if no chunk reaches it, no evidence is
+retrieval, BM25, semantic BGE similarity, and hybrid BM25+semantic ranking. Hybrid mode
+uses reciprocal-rank fusion. In semantic and hybrid modes, the configured BGE
+similarity threshold is a cutoff: if no chunk reaches it, no evidence is
 returned. MiniCheck uses its own support threshold. The dev evaluator now uses
 this retrieval flow and tunes MiniCheck's threshold against the resulting
 scores. The UI uses the same retrieval implementation for question answering
@@ -240,9 +332,9 @@ positive class = *unsupported*, headline metric = **F1**.
 | M0 | Setup | Repo created, env installs, tests run, RAGTruth cloned |
 | M1 | Data + baseline | Implemented: prepared splits, sentence-offset tests, and dev-only V1 similarity F1 |
 | M2 | MiniCheck | V2 runs on dev sample then full dev |
-| M3 | Retrieval | Hybrid retrieval, V3/V5–V7, threshold sweep |
-| M4 | Number check | V4 runs, false alarms measured |
-| M5 | Final eval | Thresholds frozen, all variants on test, ablation.md |
+| M3 | Retrieval | Full-dev hybrid top-3 run complete; offline BGE similarity-threshold comparison is ready to run (see [M3 findings](findings/m3-minicheck-retrieval.md)) |
+| M4 | Number check | Implemented as an advisory signal; strict-mode impact measured on dev |
+| M5 | Final eval | Test runner is ready; execute only after dev thresholds are selected and frozen |
 | M6 | App | API + Gemini question answering + sentence validation UI (implemented; real-model/API smoke test pending) |
 | M7 | Packaging | README, tests green, secrets check |
 

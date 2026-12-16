@@ -36,10 +36,10 @@ def test_bm25_returns_most_relevant_chunks_in_rank_order():
         "apples are sweet fruit",
     ]
     assert all(result.bm25_score is not None for result in results)
-    assert all(result.dense_score is None for result in results)
+    assert all(result.semantic_similarity is None for result in results)
 
 
-def test_dense_retrieval_encodes_chunks_once_and_ranks_by_cosine_similarity():
+def test_semantic_retrieval_encodes_chunks_once_and_ranks_by_cosine_similarity():
     chunks = ["high match", "low match"]
     embedder = FakeEmbedder(
         {
@@ -49,7 +49,7 @@ def test_dense_retrieval_encodes_chunks_once_and_ranks_by_cosine_similarity():
         }
     )
     retriever = ChunkRetriever(
-        chunks, mode="dense", top_k=1, embedder=embedder
+        chunks, mode="semantic", top_k=1, embedder=embedder
     )
 
     first = retriever.search("question")
@@ -61,7 +61,30 @@ def test_dense_retrieval_encodes_chunks_once_and_ranks_by_cosine_similarity():
     assert embedder.calls == [["high match", "low match"], ["question"], ["question"]]
 
 
-def test_dense_retrieval_uses_similarity_threshold_as_a_no_evidence_gate():
+def test_semantic_retrieval_batches_queries_in_one_embedding_call():
+    chunks = ["high match", "low match"]
+    embedder = FakeEmbedder(
+        {
+            "high match": [1.0, 0.0],
+            "low match": [0.0, 1.0],
+            "first query": [0.8, 0.6],
+            "second query": [0.2, 0.98],
+        }
+    )
+    retriever = ChunkRetriever(
+        chunks, mode="semantic", top_k=1, embedder=embedder
+    )
+
+    results = retriever.search_many(["first query", "second query"])
+
+    assert [result[0].text for result in results] == ["high match", "low match"]
+    assert embedder.calls == [
+        ["high match", "low match"],
+        ["first query", "second query"],
+    ]
+
+
+def test_semantic_retrieval_returns_no_evidence_below_similarity_threshold():
     embedder = FakeEmbedder(
         {
             "evidence": [1.0, 0.0],
@@ -70,15 +93,18 @@ def test_dense_retrieval_uses_similarity_threshold_as_a_no_evidence_gate():
     )
     retriever = ChunkRetriever(
         ["evidence"],
-        mode="dense",
+        mode="semantic",
         embedder=embedder,
         similarity_threshold=0.71,
     )
 
     assert retriever.search("weak claim") == []
+    results, max_similarity = retriever.search_with_diagnostics("weak claim")
+    assert results == []
+    assert max_similarity == pytest.approx(0.6)
 
 
-def test_hybrid_retrieval_fuses_dense_and_bm25_rankings():
+def test_hybrid_retrieval_fuses_semantic_and_bm25_rankings():
     chunks = ["rare keyword", "semantic match", "other topic"]
     embedder = FakeEmbedder(
         {
@@ -104,19 +130,68 @@ def test_hybrid_retrieval_fuses_dense_and_bm25_rankings():
     assert [result.index for result in results] == [1, 0]
 
 
-def test_none_mode_returns_all_chunks_without_loading_an_embedder():
-    retriever = ChunkRetriever(["first", "second"], mode="none", top_k=1)
+def test_hybrid_retrieval_uses_bm25_matches_below_semantic_threshold():
+    relevant = (
+        "Start Date: 28th Nov’25 | 12:00 PM End Date: 30th Nov’25 | 12:00 PM "
+        "Opportunity: Final Placement Offer"
+    )
+    chunks = [
+        relevant,
+        "The datathon deliverables include models, an API and a pitch deck.",
+        "Bajaj Finserv Health processes insurance claims and invoices.",
+    ]
+    embedder = FakeEmbedder(
+        {
+            relevant: [0.6731, 0.7395],
+            chunks[1]: [0.0, 1.0],
+            chunks[2]: [0.0, 1.0],
+            "Start Date is 28 nov 2025": [1.0, 0.0],
+        }
+    )
+    retriever = ChunkRetriever(
+        chunks,
+        mode="hybrid",
+        top_k=3,
+        embedder=embedder,
+        similarity_threshold=0.71,
+    )
 
-    results = retriever.search("claim")
+    results, max_similarity = retriever.search_with_diagnostics(
+        "Start Date is 28 nov 2025"
+    )
 
-    assert [result.text for result in results] == ["first", "second"]
+    assert max_similarity == pytest.approx(0.6731, abs=0.0001)
+    assert results
+    assert results[0].text == relevant
+    assert results[0].bm25_score > 0
+
+
+def test_hybrid_retrieval_does_not_fall_back_without_lexical_match():
+    chunks = ["Start Date: 28th Nov’25.", "The datathon has an API deliverable."]
+    embedder = FakeEmbedder(
+        {
+            chunks[0]: [0.6, 0.8],
+            chunks[1]: [0.4, 0.9165],
+            "A quantum claim about unrelated events": [1.0, 0.0],
+        }
+    )
+    retriever = ChunkRetriever(
+        chunks,
+        mode="hybrid",
+        embedder=embedder,
+        similarity_threshold=0.71,
+    )
+
+    assert retriever.search("A quantum claim about unrelated events") == []
 
 
 def test_retriever_rejects_invalid_modes_and_empty_inputs():
     with pytest.raises(ValueError, match="Unsupported retrieval mode"):
         ChunkRetriever(["evidence"], mode="invalid")
+    with pytest.raises(ValueError, match="Unsupported retrieval mode"):
+        ChunkRetriever(["evidence"], mode="none")
     with pytest.raises(ValueError, match="embedding model"):
-        ChunkRetriever(["evidence"], mode="dense")
+        ChunkRetriever(["evidence"], mode="semantic")
     with pytest.raises(ValueError, match="At least one evidence chunk"):
         ChunkRetriever([], mode="bm25")
     with pytest.raises(ValueError, match="non-empty string"):

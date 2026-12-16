@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from rrv.chunk import chunk_text
-from rrv.metrics import sweep_unsupported_thresholds
+from rrv.metrics import find_best_unsupported_threshold
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -121,7 +121,7 @@ def evaluate_dev(
     )
     labels = np.asarray([int(example["label"]) for example in examples], dtype=np.int8)
 
-    best = sweep_unsupported_thresholds(scores.tolist(), labels.tolist())
+    best = find_best_unsupported_threshold(scores.tolist(), labels.tolist())
 
     return {
         "split": "dev",

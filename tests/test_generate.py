@@ -1,11 +1,18 @@
 from types import SimpleNamespace
 
-from src.rrv.generate import GeminiAnswerGenerator
+import pytest
+from google.genai import types
+
+from src.rrv.generate import AnswerGenerationError, GeminiAnswerGenerator
 
 
 class FakeModels:
     def __init__(self):
         self.request = None
+        self.response = SimpleNamespace(
+            text="  Answer from evidence.  ",
+            candidates=None,
+        )
 
     def generate_content(self, *, model, contents, config):
         self.request = {
@@ -13,7 +20,7 @@ class FakeModels:
             "contents": contents,
             "config": config,
         }
-        return SimpleNamespace(text="  Answer from evidence.  ")
+        return self.response
 
 
 class FakeClient:
@@ -41,3 +48,27 @@ def test_gemini_generator_uses_question_and_retrieved_evidence():
     assert "The library closes at six." in client.models.request["contents"]
     assert client.models.request["config"].temperature == 0.0
     assert client.models.request["config"].max_output_tokens == 128
+
+
+def test_gemini_generator_rejects_answer_cut_off_by_token_limit():
+    client = FakeClient()
+    client.models.response = SimpleNamespace(
+        text="An incomplete answer",
+        candidates=[
+            SimpleNamespace(finish_reason=types.FinishReason.MAX_TOKENS)
+        ],
+    )
+    generator = GeminiAnswerGenerator(
+        client=client,
+        model_name="test-model",
+        temperature=0.0,
+        max_tokens=128,
+    )
+
+    with pytest.raises(AnswerGenerationError) as error:
+        generator.generate("What happened?", ["The event happened yesterday."])
+
+    assert str(error.value) == (
+        "Gemini's answer was cut off at the output token limit. "
+        "Increase generation.max_tokens and try again."
+    )

@@ -1,9 +1,32 @@
+import logging
+import uuid
+
+import pytest
 from fastapi.testclient import TestClient
 
+from src.rrv import api
 from src.rrv.api import app
+from src.rrv.retrieve import ChunkRetriever
 
 
 client = TestClient(app)
+
+
+class FakeUploadValidator:
+    def create_retriever(self, document):
+        return ChunkRetriever([document], mode="bm25")
+
+
+@pytest.fixture(autouse=True)
+def isolate_upload_cache():
+    previous_validator = app.state.response_validator
+    app.state.response_validator = FakeUploadValidator()
+    with app.state.document_cache_lock:
+        app.state.document_cache.clear()
+    yield
+    app.state.response_validator = previous_validator
+    with app.state.document_cache_lock:
+        app.state.document_cache.clear()
 
 
 def test_home_serves_upload_page():
@@ -26,6 +49,11 @@ def test_home_serves_upload_page():
         in response.text
     )
     assert ".source-empty[hidden]" in response.text
+    assert 'id="ask-progress"' in response.text
+    assert 'id="check-progress"' in response.text
+    assert 'role="progressbar"' in response.text
+    assert 'class="progress-label">Preparing request…</p>' in response.text
+    assert "Click a sentence to pin its supporting text." in response.text
 
 
 def make_text_pdf(text: str) -> bytes:
@@ -65,20 +93,30 @@ def make_text_pdf(text: str) -> bytes:
     return bytes(pdf)
 
 
-def test_upload_plain_text_extracts_utf8_content():
+def test_upload_plain_text_extracts_utf8_content(caplog):
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
     response = client.post(
         "/api/documents",
         files={"file": ("notes.txt", b"First line.\nSecond line.", "text/plain")},
     )
 
     assert response.status_code == 200
-    assert response.json() == {
+    data = response.json()
+    assert uuid.UUID(data["document_id"])
+    assert data == {
+        "document_id": data["document_id"],
         "filename": "notes.txt",
         "text": "First line.\nSecond line.",
         "char_count": 24,
         "word_count": 4,
         "page_count": None,
     }
+    cached = api._get_cached_document(app, uuid.UUID(data["document_id"]))
+    assert cached is not None
+    assert cached.text == "First line.\nSecond line."
+    assert cached.retriever.chunks == ("First line.\nSecond line.",)
+    assert "[rrv] Document extracted: chars=24 words=4" in caplog.text
+    assert "First line." not in caplog.text
 
 
 def test_upload_pdf_extracts_text_and_page_count():
@@ -90,6 +128,7 @@ def test_upload_pdf_extracts_text_and_page_count():
     assert response.status_code == 200
     assert response.json()["text"] == "PDF source text"
     assert response.json()["page_count"] == 1
+    assert response.json()["document_id"]
 
 
 def test_upload_rejects_unsupported_file_type():

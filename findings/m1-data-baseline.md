@@ -41,11 +41,14 @@ expected from the completed validator.
 The full metrics are saved in `results/v1_similarity_dev.json`.
 
 The BGE threshold is configured as `retrieval.similarity_threshold` in
-`configs/default.yaml`. In dense and hybrid retrieval, it now acts as a
-no-evidence gate: if no chunk reaches 0.71, the sentence gets no evidence and a
+`configs/default.yaml`. In semantic and hybrid retrieval, it now acts as a
+no-evidence threshold: if no chunk reaches 0.71, the sentence gets no evidence and a
 zero MiniCheck support score. It is separate from the hybrid RRF ranking score
 and from MiniCheck's support threshold. Since 0.71 was tuned for BGE alone, the
 combined pipeline's dev results should be reviewed before treating it as final.
+The completed hybrid retrieval + MiniCheck dev results are documented in
+[the M3 findings](m3-minicheck-retrieval.md); this baseline is retained for
+comparison.
 
 ## Reproduce
 

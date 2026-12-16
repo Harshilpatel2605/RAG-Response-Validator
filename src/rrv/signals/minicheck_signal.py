@@ -1,7 +1,8 @@
-import os
 import math
+import os
 from pathlib import Path
 from typing import Protocol, Any
+from unittest.mock import patch
 
 
 class MiniCheckScorer(Protocol):
@@ -16,13 +17,41 @@ def load_minicheck(
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
+    import minicheck.inference as minicheck_inference
     from minicheck.minicheck import MiniCheck
 
-    return MiniCheck(
-        model_name=model_name,
-        cache_dir=str(cache_dir),
-        batch_size=batch_size,
-    )
+    offload_dir = cache_dir / "offload"
+    offload_dir.mkdir(parents=True, exist_ok=True)
+
+    def add_offload_folder(loader: Any) -> Any:
+        def load(*args: Any, **kwargs: Any) -> Any:
+            kwargs.setdefault("offload_folder", str(offload_dir))
+            return loader(*args, **kwargs)
+
+        return load
+
+    # MiniCheck hardcodes device_map="auto" without exposing offload_folder.
+    with (
+        patch.object(
+            minicheck_inference.AutoModelForSeq2SeqLM,
+            "from_pretrained",
+            side_effect=add_offload_folder(
+                minicheck_inference.AutoModelForSeq2SeqLM.from_pretrained
+            ),
+        ),
+        patch.object(
+            minicheck_inference.AutoModelForSequenceClassification,
+            "from_pretrained",
+            side_effect=add_offload_folder(
+                minicheck_inference.AutoModelForSequenceClassification.from_pretrained
+            ),
+        ),
+    ):
+        return MiniCheck(
+            model_name=model_name,
+            cache_dir=str(cache_dir),
+            batch_size=batch_size,
+        )
 
 
 def score_support(

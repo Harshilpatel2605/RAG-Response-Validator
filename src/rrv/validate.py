@@ -1,6 +1,9 @@
-import yaml
+import logging
 from pathlib import Path
-from typing import Any
+from time import perf_counter
+from typing import Any, Callable, Literal
+
+import yaml
 
 from .chunk import chunk_text
 from .retrieve import (
@@ -10,7 +13,11 @@ from .retrieve import (
     load_embedding_model,
 )
 from .signals.minicheck_signal import MiniCheckScorer, load_minicheck, score_support
+from .signals.numbers import extract_numeric_tokens, find_missing_numbers
 from .split import split_sentences
+
+logger = logging.getLogger("uvicorn.error")
+ValidationProgressStage = Literal["retrieving", "checking"]
 
 
 class ResponseValidator:
@@ -47,7 +54,7 @@ class ResponseValidator:
             rrf_k=int(retrieval["rrf_k"]),
             embedder=self.embedder,
             similarity_threshold=(
-                similarity_threshold if mode in {"dense", "hybrid"} else None
+                similarity_threshold if mode in {"semantic", "hybrid"} else None
             ),
         )
 
@@ -66,7 +73,7 @@ class ResponseValidator:
                 "chunk_index": result.index,
                 "text": result.text,
                 "retrieval_score": result.score,
-                "dense_similarity": result.dense_score,
+                "semantic_similarity": result.semantic_similarity,
                 "bm25_score": result.bm25_score,
             }
             for result in results
@@ -78,6 +85,7 @@ class ResponseValidator:
         answer: str,
         *,
         retriever: ChunkRetriever | None = None,
+        progress_callback: Callable[[ValidationProgressStage], None] | None = None,
     ) -> dict[str, Any]:
         if not isinstance(document, str) or not document.strip():
             raise ValueError("Document text must not be empty.")
@@ -86,6 +94,12 @@ class ResponseValidator:
 
         retrieval = self.config["retrieval"]
         minicheck_config = self.config["models"]["minicheck"]
+        number_check_enabled = bool(
+            self.config.get("decision", {}).get("number_check_enabled", False)
+        )
+        number_check_enforce = bool(
+            self.config.get("decision", {}).get("number_check_enforce", False)
+        )
         mode = retrieval["mode"]
         similarity_threshold = float(retrieval["similarity_threshold"])
         if retriever is None:
@@ -94,15 +108,22 @@ class ResponseValidator:
         sentences = split_sentences(answer)
         if not sentences:
             raise ValueError("The answer did not contain any sentences.")
+        if progress_callback is not None:
+            progress_callback("retrieving")
+        validation_started_at = perf_counter()
+        retrieval_started_at = perf_counter()
+        logger.info("[rrv] Retrieving evidence for %d sentence(s).", len(sentences))
 
-        retrieved_by_sentence = []
+        retrieved_by_sentence = retriever.search_many(
+            [sentence.text for sentence in sentences]
+        )
         docs_to_score = []
         claims_to_score = []
         score_positions = []
         support_scores = [0.0] * len(sentences)
-        for position, sentence in enumerate(sentences):
-            retrieved = retriever.search(sentence.text)
-            retrieved_by_sentence.append(retrieved)
+        for position, (sentence, retrieved) in enumerate(
+            zip(sentences, retrieved_by_sentence)
+        ):
             if not retrieved:
                 continue
 
@@ -114,10 +135,31 @@ class ResponseValidator:
             claims_to_score.append(sentence.text)
             score_positions.append(position)
 
+        evidence_sentence_count = sum(bool(items) for items in retrieved_by_sentence)
+        logger.info(
+            "[rrv] Evidence retrieval complete: evidence for %d/%d sentence(s) "
+            "in %.2fs.",
+            evidence_sentence_count,
+            len(sentences),
+            perf_counter() - retrieval_started_at,
+        )
+
         if docs_to_score:
+            if progress_callback is not None:
+                progress_callback("checking")
+            minicheck_started_at = perf_counter()
+            logger.info("[rrv] MiniCheck scoring %d sentence(s).", len(docs_to_score))
             scores = score_support(self.minicheck, docs_to_score, claims_to_score)
             for position, score in zip(score_positions, scores):
                 support_scores[position] = score
+            logger.info(
+                "[rrv] MiniCheck scoring complete in %.2fs.",
+                perf_counter() - minicheck_started_at,
+            )
+        else:
+            if progress_callback is not None:
+                progress_callback("checking")
+            logger.info("[rrv] MiniCheck skipped: no evidence was retrieved.")
 
         support_threshold = float(minicheck_config["support_threshold"])
         verdicts = []
@@ -125,8 +167,27 @@ class ResponseValidator:
             sentences, support_scores, retrieved_by_sentence
         ):
             is_supported = bool(retrieved) and support_score >= support_threshold
+            checked_numbers = []
+            missing_numbers = []
+            number_check_passed = None
+            if number_check_enabled and retrieved:
+                checked_numbers = extract_numeric_tokens(sentence.text)
+                evidence_texts = [result.text for result in retrieved]
+                missing_numbers = find_missing_numbers(
+                    sentence.text,
+                    evidence_texts,
+                )
+                number_check_passed = not missing_numbers
+                if missing_numbers and number_check_enforce:
+                    is_supported = False
+
             if not retrieved:
                 reason = "No evidence chunk met the BGE similarity threshold."
+            elif missing_numbers and number_check_enforce:
+                reason = (
+                    "One or more numbers in the sentence were not found in "
+                    "the retrieved evidence."
+                )
             elif not is_supported:
                 reason = "MiniCheck support score is below the configured threshold."
             else:
@@ -138,17 +199,32 @@ class ResponseValidator:
                     "verdict": "supported" if is_supported else "unsupported",
                     "support_score": support_score,
                     "reason": reason,
+                    "number_check": {
+                        "enabled": number_check_enabled,
+                        "enforced": number_check_enforce,
+                        "passed": number_check_passed,
+                        "checked_numbers": checked_numbers,
+                        "missing_numbers": missing_numbers,
+                    },
                     "evidence": self._serialize_evidence(
                         sorted(retrieved, key=lambda result: result.index)
                     ),
                 }
             )
 
+        supported_count = sum(item["verdict"] == "supported" for item in verdicts)
+        logger.info(
+            "[rrv] Sentence validation complete: supported=%d unsupported=%d "
+            "elapsed=%.2fs.",
+            supported_count,
+            len(verdicts) - supported_count,
+            perf_counter() - validation_started_at,
+        )
         return {
             "thresholds": {
                 "bge_similarity": (
                     similarity_threshold
-                    if mode in {"dense", "hybrid"}
+                    if mode in {"semantic", "hybrid"}
                     else None
                 ),
                 "minicheck_support": support_threshold,
@@ -160,6 +236,7 @@ class ResponseValidator:
 def load_response_validator(
     config_path: Path | None = None,
 ) -> ResponseValidator:
+    started_at = perf_counter()
     project_root = Path(__file__).resolve().parents[2]
     if config_path is None:
         config_path = project_root / "configs" / "default.yaml"
@@ -169,15 +246,34 @@ def load_response_validator(
 
     retrieval = config["retrieval"]
     embedder = None
-    if retrieval["mode"] in {"dense", "hybrid"}:
+    if retrieval["mode"] in {"semantic", "hybrid"}:
+        logger.info(
+            "[rrv] Loading embedding model: %s.",
+            retrieval["embedding_model"],
+        )
+        embedding_started_at = perf_counter()
         embedder = load_embedding_model(retrieval["embedding_model"])
+        logger.info(
+            "[rrv] Embedding model ready in %.2fs.",
+            perf_counter() - embedding_started_at,
+        )
 
     minicheck_config = config["models"]["minicheck"]
     cache_dir = Path(minicheck_config["cache_dir"])
     if not cache_dir.is_absolute():
         cache_dir = project_root / cache_dir
+    logger.info("[rrv] Loading MiniCheck model: %s.", minicheck_config["name"])
+    minicheck_started_at = perf_counter()
     minicheck = load_minicheck(
         minicheck_config["name"],
         cache_dir=cache_dir,
+    )
+    logger.info(
+        "[rrv] MiniCheck model ready in %.2fs.",
+        perf_counter() - minicheck_started_at,
+    )
+    logger.info(
+        "[rrv] Validation models ready in %.2fs.",
+        perf_counter() - started_at,
     )
     return ResponseValidator(config, embedder, minicheck)

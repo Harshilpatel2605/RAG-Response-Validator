@@ -18,6 +18,11 @@ class AnswerGenerationError(RuntimeError):
 
 class GenerateResponse(Protocol):
     text: str | None
+    candidates: list["GenerateCandidate"] | None
+
+
+class GenerateCandidate(Protocol):
+    finish_reason: types.FinishReason | str | None
 
 
 class GeminiModels(Protocol):
@@ -57,6 +62,8 @@ class GeminiAnswerGenerator:
             f"[{index}] {text}" for index, text in enumerate(evidence, start=1)
         )
         prompt = (
+            "Give a concise, complete answer. Finish every thought and never "
+            "stop mid-sentence. Use plain text without Markdown formatting. "
             "Answer the question using only the supplied document evidence. "
             "If the evidence does not contain the answer, say so plainly. "
             "Do not add unsupported facts.\n\n"
@@ -77,6 +84,16 @@ class GeminiAnswerGenerator:
             raise AnswerGenerationError(
                 f"Gemini could not generate an answer: {error}"
             ) from error
+
+        if (
+            response.candidates
+            and response.candidates[0].finish_reason
+            in {types.FinishReason.MAX_TOKENS, "MAX_TOKENS"}
+        ):
+            raise AnswerGenerationError(
+                "Gemini's answer was cut off at the output token limit. "
+                "Increase generation.max_tokens and try again."
+            )
 
         answer = response.text
         if not answer or not answer.strip():

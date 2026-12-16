@@ -6,7 +6,7 @@ import numpy as np
 from rank_bm25 import BM25Okapi
 
 
-RetrievalMode = Literal["none", "bm25", "dense", "hybrid"]
+RetrievalMode = Literal["bm25", "semantic", "hybrid"]
 _TOKEN_PATTERN = re.compile(r"\w+", flags=re.UNICODE)
 
 
@@ -26,7 +26,7 @@ class RetrievedChunk:
     index: int
     text: str
     score: float
-    dense_score: float | None = None
+    semantic_similarity: float | None = None
     bm25_score: float | None = None
 
 
@@ -57,7 +57,7 @@ class ChunkRetriever:
         chunk_embeddings: np.ndarray | None = None,
         similarity_threshold: float | None = None,
     ) -> None:
-        if mode not in {"none", "bm25", "dense", "hybrid"}:
+        if mode not in {"bm25", "semantic", "hybrid"}:
             raise ValueError(f"Unsupported retrieval mode: {mode!r}.")
         if top_k < 1:
             raise ValueError("top_k must be at least 1.")
@@ -69,8 +69,8 @@ class ChunkRetriever:
             raise ValueError("At least one evidence chunk is required.")
         if any(not isinstance(chunk, str) or not chunk.strip() for chunk in chunks):
             raise ValueError("Evidence chunks must be non-empty strings.")
-        if mode in {"dense", "hybrid"} and embedder is None:
-            raise ValueError("Dense and hybrid retrieval require an embedding model.")
+        if mode in {"semantic", "hybrid"} and embedder is None:
+            raise ValueError("Semantic and hybrid retrieval require an embedding model.")
 
         self.chunks = tuple(chunks)
         self.mode = mode
@@ -87,7 +87,7 @@ class ChunkRetriever:
             else None
         )
         self._chunk_embeddings = None
-        if mode in {"dense", "hybrid"}:
+        if mode in {"semantic", "hybrid"}:
             if chunk_embeddings is None:
                 self._chunk_embeddings = self._encode(
                     list(self.chunks),
@@ -101,7 +101,7 @@ class ChunkRetriever:
 
     def _encode(self, texts: list[str], expected_rows: int) -> np.ndarray:
         if self.embedder is None:
-            raise RuntimeError("Embedding model is unavailable for dense retrieval.")
+            raise RuntimeError("Embedding model is unavailable for semantic retrieval.")
 
         embeddings = np.asarray(
             self.embedder.encode(
@@ -137,75 +137,128 @@ class ChunkRetriever:
         return sorted(range(len(scores)), key=lambda index: (-scores[index], index))
 
     def search(self, query: str) -> list[RetrievedChunk]:
-        if not isinstance(query, str) or not query.strip():
-            raise ValueError("Search query must be a non-empty string.")
+        results, _ = self.search_with_diagnostics(query)
+        return results
 
-        if self.mode == "none":
-            return [
-                RetrievedChunk(index=index, text=chunk, score=0.0)
-                for index, chunk in enumerate(self.chunks)
-            ]
+    def search_with_diagnostics(
+        self, query: str
+    ) -> tuple[list[RetrievedChunk], float | None]:
+        return self.search_many_with_diagnostics([query])[0]
+
+    def search_many(self, queries: list[str]) -> list[list[RetrievedChunk]]:
+        return [
+            results
+            for results, _ in self.search_many_with_diagnostics(queries)
+        ]
+
+    def search_many_with_diagnostics(
+        self, queries: list[str]
+    ) -> list[tuple[list[RetrievedChunk], float | None]]:
+        if any(not isinstance(query, str) or not query.strip() for query in queries):
+            raise ValueError("Search queries must be non-empty strings.")
+        if not queries:
+            return []
 
         bm25_scores = None
-        dense_scores = None
         if self.mode in {"bm25", "hybrid"}:
-            tokens = _tokenize(query)
-            bm25_scores = (
-                np.asarray(self._bm25.get_scores(tokens), dtype=np.float32)
-                if self._bm25 is not None and tokens
-                else np.zeros(len(self.chunks), dtype=np.float32)
-            )
+            bm25_scores = []
+            for query in queries:
+                tokens = _tokenize(query)
+                bm25_scores.append(
+                    np.asarray(self._bm25.get_scores(tokens), dtype=np.float32)
+                    if self._bm25 is not None and tokens
+                    else np.zeros(len(self.chunks), dtype=np.float32)
+                )
 
-        if self.mode in {"dense", "hybrid"}:
-            query_embedding = self._encode([query], expected_rows=1)[0]
-            if query_embedding.shape != self._chunk_embeddings.shape[1:]:
+        semantic_scores = None
+        if self.mode in {"semantic", "hybrid"}:
+            query_embeddings = self._encode(queries, expected_rows=len(queries))
+            if self._chunk_embeddings is None:
+                raise RuntimeError("Evidence embeddings are unavailable.")
+            if query_embeddings.shape[1] != self._chunk_embeddings.shape[1]:
                 raise ValueError("Query and evidence embeddings have different dimensions.")
-            dense_scores = self._chunk_embeddings @ query_embedding
+            semantic_scores = query_embeddings @ self._chunk_embeddings.T
+
+        results = []
+        for query_index in range(len(queries)):
+            results.append(
+                self._rank_query(
+                    bm25_scores[query_index] if bm25_scores is not None else None,
+                    semantic_scores[query_index]
+                    if semantic_scores is not None
+                    else None,
+                )
+            )
+        return results
+
+    def _rank_query(
+        self,
+        bm25_scores: np.ndarray | None,
+        semantic_scores: np.ndarray | None,
+    ) -> tuple[list[RetrievedChunk], float | None]:
+        if semantic_scores is not None:
+            max_semantic_similarity = float(np.max(semantic_scores))
             if (
-                self.similarity_threshold is not None
-                and float(np.max(dense_scores)) < self.similarity_threshold
+                self.mode == "semantic"
+                and self.similarity_threshold is not None
+                and max_semantic_similarity < self.similarity_threshold
             ):
-                return []
+                return [], max_semantic_similarity
+        else:
+            max_semantic_similarity = None
 
         if self.mode == "bm25":
+            if bm25_scores is None:
+                raise RuntimeError("BM25 scores are unavailable.")
             ranked_indices = self._rank(bm25_scores)
-        elif self.mode == "dense":
-            ranked_indices = self._rank(dense_scores)
+        elif self.mode == "semantic":
+            if semantic_scores is None:
+                raise RuntimeError("Semantic scores are unavailable.")
+            ranked_indices = self._rank(semantic_scores)
         else:
+            if bm25_scores is None or semantic_scores is None:
+                raise RuntimeError("Hybrid retrieval scores are unavailable.")
             bm25_ranks = {
                 index: rank
                 for rank, index in enumerate(self._rank(bm25_scores), start=1)
             }
-            dense_ranks = {
+            semantic_ranks = {
                 index: rank
-                for rank, index in enumerate(self._rank(dense_scores), start=1)
+                for rank, index in enumerate(self._rank(semantic_scores), start=1)
             }
             fused_scores = [
                 1.0 / (self.rrf_k + bm25_ranks[index])
-                + 1.0 / (self.rrf_k + dense_ranks[index])
+                + 1.0 / (self.rrf_k + semantic_ranks[index])
                 for index in range(len(self.chunks))
             ]
             ranked_indices = self._rank(np.asarray(fused_scores, dtype=np.float32))
+            if (
+                self.similarity_threshold is not None
+                and max_semantic_similarity < self.similarity_threshold
+            ):
+                ranked_indices = [
+                    index for index in ranked_indices if bm25_scores[index] > 0
+                ]
 
         results = []
         for index in ranked_indices[: self.top_k]:
             if self.mode == "bm25":
                 score = float(bm25_scores[index])
-            elif self.mode == "dense":
-                score = float(dense_scores[index])
+            elif self.mode == "semantic":
+                score = float(semantic_scores[index])
             else:
                 score = float(
                     1.0 / (self.rrf_k + bm25_ranks[index])
-                    + 1.0 / (self.rrf_k + dense_ranks[index])
+                    + 1.0 / (self.rrf_k + semantic_ranks[index])
                 )
             results.append(
                 RetrievedChunk(
                     index=index,
                     text=self.chunks[index],
                     score=score,
-                    dense_score=(
-                        float(dense_scores[index])
-                        if dense_scores is not None
+                    semantic_similarity=(
+                        float(semantic_scores[index])
+                        if semantic_scores is not None
                         else None
                     ),
                     bm25_score=(
@@ -215,4 +268,4 @@ class ChunkRetriever:
                     ),
                 )
             )
-        return results
+        return results, max_semantic_similarity
