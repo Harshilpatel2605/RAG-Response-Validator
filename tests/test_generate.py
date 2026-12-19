@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from google.genai import types
 
-from rrv.generate import AnswerGenerationError, GeminiAnswerGenerator
+from src.generate import AnswerGenerationError, GeminiAnswerGenerator
 
 
 class FakeModels:

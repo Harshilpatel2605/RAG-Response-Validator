@@ -11,11 +11,11 @@ requires-python = ">=3.10"
 dynamic = ["dependencies"]
 
 [tool.setuptools]
-packages = ["rrv", "rrv.signals"]
-package-dir = { rrv = "src" }
+packages = ["src", "src.signals"]
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

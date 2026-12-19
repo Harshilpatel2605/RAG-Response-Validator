@@ -1,5 +1,5 @@
-from rrv.retrieve import ChunkRetriever
-from rrv.validate import ResponseValidator
+from src.retrieve import ChunkRetriever
+from src.validate import ResponseValidator
 
 
 class FakeEmbedder:

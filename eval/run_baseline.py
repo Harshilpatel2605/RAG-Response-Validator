@@ -10,10 +10,10 @@ from sentence_transformers import SentenceTransformer
 
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
 
-from rrv.chunk import chunk_text
-from rrv.metrics import find_best_unsupported_threshold
+from src.chunk import chunk_text
+from src.metrics import find_best_unsupported_threshold
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:

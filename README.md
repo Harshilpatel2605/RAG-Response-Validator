@@ -220,11 +220,10 @@ models. Keep the key in the server-side `.env` file and never put it in frontend
 code. **`.env` is git-ignored.**
 
 ### 1.7 Run the local validator
-After activating `.venv` and installing the project with `pip install -e .`,
-start the app from the repository root:
+After activating `.venv`, start the app from the repository root:
 
 ```powershell
-uvicorn rrv.api:app --reload
+uvicorn src.api:app --reload
 ```
 
 Open <http://127.0.0.1:8000> and upload a text-based PDF or UTF-8 `.txt` file.
@@ -292,7 +291,7 @@ rag-response-validator/
   data/
     download_ragtruth.sh    # git clone of RAGTruth into data/raw
     prepare.py              # filter, split, convert labels -> data/processed/*.jsonl
-  src/                       # mapped to the import package "rrv"
+  src/                       # application package
     api.py  chunk.py  split.py  retrieve.py  validate.py  generate.py
     signals/                  # MiniCheck and number-check helpers
     api.py

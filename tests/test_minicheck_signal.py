@@ -1,6 +1,6 @@
 import pytest
 
-from rrv.signals.minicheck_signal import load_minicheck, score_support
+from src.signals.minicheck_signal import load_minicheck, score_support
 
 
 class FakeMiniCheck:

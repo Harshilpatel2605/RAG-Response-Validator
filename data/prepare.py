@@ -8,9 +8,9 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
 
-from rrv.split import split_sentences
+from src.split import split_sentences
 
 
 TASK_TYPES = {"QA", "Summary"}

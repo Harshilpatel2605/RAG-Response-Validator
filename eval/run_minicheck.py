@@ -9,15 +9,15 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
 
-from rrv.chunk import chunk_text
-from rrv.metrics import (
+from src.chunk import chunk_text
+from src.metrics import (
     find_best_unsupported_threshold,
     unsupported_metrics_at_threshold,
 )
-from rrv.retrieve import ChunkRetriever, load_embedding_model
-from rrv.signals.minicheck_signal import load_minicheck, score_support
+from src.retrieve import ChunkRetriever, load_embedding_model
+from src.signals.minicheck_signal import load_minicheck, score_support
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:

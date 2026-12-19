@@ -9,9 +9,9 @@ from starlette.requests import Request
 from starlette.datastructures import UploadFile
 from fastapi.testclient import TestClient
 
-from rrv import api
-from rrv.api import app
-from rrv.retrieve import ChunkRetriever
+from src import api
+from src.api import app
+from src.retrieve import ChunkRetriever
 
 
 client = TestClient(app)

@@ -9,10 +9,10 @@ from sklearn.metrics import f1_score, precision_score, recall_score
 
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
 
-from rrv.chunk import chunk_text
-from rrv.signals.numbers import find_missing_numbers
+from src.chunk import chunk_text
+from src.signals.numbers import find_missing_numbers
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:

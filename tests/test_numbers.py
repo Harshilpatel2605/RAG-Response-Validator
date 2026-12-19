@@ -1,6 +1,6 @@
 import pytest
 
-from rrv.signals.numbers import extract_numeric_tokens, find_missing_numbers
+from src.signals.numbers import extract_numeric_tokens, find_missing_numbers
 
 
 def test_extract_numeric_tokens_normalizes_format_and_percent_words():

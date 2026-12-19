@@ -6,8 +6,8 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
-from rrv import api
-from rrv.generate import GenerationConfigurationError
+from src import api
+from src.generate import GenerationConfigurationError
 
 
 class FakeValidator:

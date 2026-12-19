@@ -1,6 +1,6 @@
 import pytest
 
-from rrv.chunk import chunk_text, chunk_text_with_offsets
+from src.chunk import chunk_text, chunk_text_with_offsets
 
 
 def test_chunk_text_splits_long_sentences_with_word_overlap():
