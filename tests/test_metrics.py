@@ -1,6 +1,6 @@
 import pytest
 
-from src.rrv.metrics import (
+from rrv.metrics import (
     find_best_unsupported_threshold,
     unsupported_metrics_at_threshold,
 )

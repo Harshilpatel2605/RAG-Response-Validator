@@ -28,6 +28,8 @@ class RetrievedChunk:
     score: float
     semantic_similarity: float | None = None
     bm25_score: float | None = None
+    start: int | None = None
+    end: int | None = None
 
 
 def load_embedding_model(
@@ -56,6 +58,7 @@ class ChunkRetriever:
         embedder: TextEmbedder | None = None,
         chunk_embeddings: np.ndarray | None = None,
         similarity_threshold: float | None = None,
+        chunk_offsets: list[tuple[int, int]] | None = None,
     ) -> None:
         if mode not in {"bm25", "semantic", "hybrid"}:
             raise ValueError(f"Unsupported retrieval mode: {mode!r}.")
@@ -69,6 +72,11 @@ class ChunkRetriever:
             raise ValueError("At least one evidence chunk is required.")
         if any(not isinstance(chunk, str) or not chunk.strip() for chunk in chunks):
             raise ValueError("Evidence chunks must be non-empty strings.")
+        if chunk_offsets is not None:
+            if len(chunk_offsets) != len(chunks):
+                raise ValueError("Chunk offsets must match the number of chunks.")
+            if any(start < 0 or end <= start for start, end in chunk_offsets):
+                raise ValueError("Chunk offsets must be non-empty, non-negative ranges.")
         if mode in {"semantic", "hybrid"} and embedder is None:
             raise ValueError("Semantic and hybrid retrieval require an embedding model.")
 
@@ -78,6 +86,9 @@ class ChunkRetriever:
         self.rrf_k = rrf_k
         self.embedder = embedder
         self.similarity_threshold = similarity_threshold
+        self.chunk_offsets = (
+            tuple(chunk_offsets) if chunk_offsets is not None else None
+        )
 
         self._tokenized_chunks = [_tokenize(chunk) for chunk in self.chunks]
         self._bm25 = (
@@ -242,6 +253,11 @@ class ChunkRetriever:
 
         results = []
         for index in ranked_indices[: self.top_k]:
+            start, end = (
+                self.chunk_offsets[index]
+                if self.chunk_offsets is not None
+                else (None, None)
+            )
             if self.mode == "bm25":
                 score = float(bm25_scores[index])
             elif self.mode == "semantic":
@@ -266,6 +282,8 @@ class ChunkRetriever:
                         if bm25_scores is not None
                         else None
                     ),
+                    start=start,
+                    end=end,
                 )
             )
         return results, max_semantic_similarity

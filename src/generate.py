@@ -46,11 +46,13 @@ class GeminiAnswerGenerator:
         model_name: str,
         temperature: float,
         max_tokens: int,
+        thinking_level: types.ThinkingLevel = types.ThinkingLevel.LOW,
     ) -> None:
         self.client = client
         self.model_name = model_name
         self.temperature = temperature
         self.max_tokens = max_tokens
+        self.thinking_level = thinking_level
 
     def generate(self, question: str, evidence: list[str]) -> str:
         if not question.strip():
@@ -62,17 +64,22 @@ class GeminiAnswerGenerator:
             f"[{index}] {text}" for index, text in enumerate(evidence, start=1)
         )
         prompt = (
-            "Give a concise, complete answer in plain text. Answer using only "
-            "the supplied document evidence. Make each sentence one independently "
-            "verifiable claim; do not combine unrelated claims from different "
-            "sections into one sentence. Preserve the source's meaning, scope, "
-            "qualifiers, degree of certainty, and responsible actor. Preserve "
-            "normative wording such as shall, should, and may; do not turn notes "
-            "or examples into requirements. If the evidence does not establish "
-            "a requested detail, say so instead of guessing. The evidence may "
-            "cover only part of the document, so do not imply this is a complete "
-            "document summary unless it is supported by the supplied passages. "
-            "Finish every thought and do not stop mid-sentence.\n\n"
+            "Give a concise, complete answer in plain text, proportionate to "
+            "the question. For broad requests such as 'tell me about X', give "
+            "a brief overview of the main points, usually in 2-4 sentences, "
+            "rather than listing every source statement. Combine closely related "
+            "requirements, remove duplicate points and repeated openings, and "
+            "paraphrase instead of copying each passage. Keep unrelated claims "
+            "separate and each sentence easy to verify; give more detail when "
+            "the question asks for it. Answer using only the supplied document "
+            "evidence. Preserve the source's meaning, scope, qualifiers, degree "
+            "of certainty, and responsible actor. Preserve normative wording "
+            "such as shall, should, and may; do not turn notes or examples into "
+            "requirements. If the evidence does not establish a requested "
+            "detail, say so instead of guessing. The evidence may cover only "
+            "part of the document, so do not imply this is a complete document "
+            "summary unless it is supported by the supplied passages. Finish "
+            "every thought and do not stop mid-sentence.\n\n"
             f"Question:\n{question.strip()}\n\n"
             f"Document evidence:\n{passages}"
         )
@@ -84,6 +91,9 @@ class GeminiAnswerGenerator:
                 config=types.GenerateContentConfig(
                     temperature=self.temperature,
                     max_output_tokens=self.max_tokens,
+                    thinking_config=types.ThinkingConfig(
+                        thinking_level=self.thinking_level
+                    ),
                 ),
             )
         except errors.APIError as error:
@@ -108,7 +118,7 @@ class GeminiAnswerGenerator:
 
 
 def load_answer_generator() -> GeminiAnswerGenerator:
-    project_root = Path(__file__).resolve().parents[2]
+    project_root = Path(__file__).resolve().parents[1]
     with (project_root / "configs" / "default.yaml").open(
         encoding="utf-8"
     ) as file:
@@ -132,4 +142,7 @@ def load_answer_generator() -> GeminiAnswerGenerator:
         model_name=str(generation["model"]),
         temperature=float(generation["temperature"]),
         max_tokens=int(generation["max_tokens"]),
+        thinking_level=types.ThinkingLevel(
+            str(generation["thinking_level"]).upper()
+        ),
     )

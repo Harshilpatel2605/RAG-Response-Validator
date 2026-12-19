@@ -88,6 +88,8 @@ class EvidenceResponse(BaseModel):
     retrieval_score: float
     semantic_similarity: float | None
     bm25_score: float | None
+    start: int | None = None
+    end: int | None = None
 
 
 class SentenceValidationResponse(BaseModel):
@@ -121,7 +123,7 @@ class CachedDocument:
 
 
 logger = logging.getLogger("uvicorn.error")
-UI_FILE = Path(__file__).resolve().parents[2] / "ui" / "index.html"
+UI_FILE = Path(__file__).resolve().parents[1] / "ui" / "index.html"
 
 
 async def _warm_models(application: FastAPI) -> None:

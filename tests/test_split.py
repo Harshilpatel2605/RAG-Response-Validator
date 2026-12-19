@@ -1,6 +1,6 @@
 import pytest
 
-from src.rrv.split import split_sentences
+from rrv.split import split_sentences
 
 
 def test_split_sentences_handles_numbered_list_items_and_offsets():

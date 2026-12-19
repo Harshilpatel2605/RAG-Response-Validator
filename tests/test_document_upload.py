@@ -9,9 +9,9 @@ from starlette.requests import Request
 from starlette.datastructures import UploadFile
 from fastapi.testclient import TestClient
 
-from src.rrv import api
-from src.rrv.api import app
-from src.rrv.retrieve import ChunkRetriever
+from rrv import api
+from rrv.api import app
+from rrv.retrieve import ChunkRetriever
 
 
 client = TestClient(app)
@@ -43,9 +43,17 @@ def test_home_serves_upload_page():
     response = client.get("/")
 
     assert response.status_code == 200
-    assert '<p class="brand-name">RAG Response Validator</p>' in response.text
-    assert "Check answers against your document" in response.text
-    assert "Generate &amp; Validate" in response.text
+    assert '<span class="brand-name">RAG Response Validator</span>' in response.text
+    assert "Make every Response Traceable." in response.text
+    assert "Generate or review" in response.text
+    assert (
+        "Your question and retrieved passages are sent to Google for Gemini; "
+        "validation runs locally."
+    ) in response.text
+    assert "Generate answer" in response.text
+    assert "Statement review" in response.text
+    assert "Passages used to generate this answer" in response.text
+    assert 'id="ask-verdicts"' in response.text
     assert ">Validate an answer</button>" in response.text
     assert "Validate answer" in response.text
     assert "Document workspace" not in response.text
@@ -54,6 +62,9 @@ def test_home_serves_upload_page():
     assert 'class="step-index" aria-hidden="true">02</span>' in response.text
     assert 'id="ask-tab"' in response.text
     assert 'id="check-tab"' in response.text
+    assert 'id="source-match-nav"' in response.text
+    assert 'id="source-match-count"' in response.text
+    assert 'id="source-match-next"' in response.text
     assert (
         'id="upload-button" class="primary-button" type="submit" disabled'
         in response.text
@@ -61,11 +72,10 @@ def test_home_serves_upload_page():
     assert ".source-empty[hidden]" in response.text
     assert 'id="ask-progress"' in response.text
     assert 'id="check-progress"' in response.text
-    assert 'role="progressbar"' in response.text
-    assert (
-        '.progress-indicator[data-stage="indexing"] .progress-track'
-        in response.text
-    )
+    assert response.text.count(
+        'class="progress-spinner" aria-hidden="true"'
+    ) == 3
+    assert "role=\"progressbar\"" not in response.text
     assert 'class="progress-label">Preparing request…</p>' in response.text
     assert "Click a sentence to pin its supporting text." in response.text
 

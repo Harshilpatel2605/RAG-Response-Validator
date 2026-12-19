@@ -220,10 +220,11 @@ models. Keep the key in the server-side `.env` file and never put it in frontend
 code. **`.env` is git-ignored.**
 
 ### 1.7 Run the local validator
-Start the local FastAPI app from the repository root:
+After activating `.venv` and installing the project with `pip install -e .`,
+start the app from the repository root:
 
 ```powershell
-.venv\Scripts\python.exe -m uvicorn rrv.api:app --app-dir src --reload
+uvicorn rrv.api:app --reload
 ```
 
 Open <http://127.0.0.1:8000> and upload a text-based PDF or UTF-8 `.txt` file.
@@ -251,7 +252,7 @@ The BGE and MiniCheck models load sequentially to limit peak memory use. If
 Gemini is not configured, the app still starts for local answer validation;
 question requests report the configuration problem. Answer-sentence evidence
 retrieval batches the sentence embeddings into one model call. The interactive
-retrieval defaults use 150-word chunks (40-word overlap) and up to five
+retrieval defaults use 150-word chunks (40-word overlap) and up to three
 passages. The MiniCheck threshold (`0.20`) was dev-tuned with top-3 retrieval;
 re-evaluate it with the current settings before treating verdict scores as
 calibrated.
@@ -291,9 +292,9 @@ rag-response-validator/
   data/
     download_ragtruth.sh    # git clone of RAGTruth into data/raw
     prepare.py              # filter, split, convert labels -> data/processed/*.jsonl
-  src/rrv/
-    chunk.py  split.py  retrieve.py  validate.py  generate.py  schemas.py
-    signals/  similarity.py  minicheck_signal.py  numbers.py
+  src/                       # mapped to the import package "rrv"
+    api.py  chunk.py  split.py  retrieve.py  validate.py  generate.py
+    signals/                  # MiniCheck and number-check helpers
     api.py
   eval/
     run_eval.py  compare_similarity_thresholds.py  metrics.py  make_ablation.py
@@ -318,7 +319,7 @@ Per answer sentence:
 4. **Score** support with MiniCheck (probability of "supported").
 5. **Decide**: no evidence or a support score below the configured threshold is unsupported.
 
-The retrieval implementation is in `src/rrv/retrieve.py`. It supports no
+The retrieval implementation is in `src/retrieve.py`. It supports no
 retrieval, BM25, semantic BGE similarity, and hybrid BM25+semantic ranking. Hybrid mode
 uses reciprocal-rank fusion. In semantic and hybrid modes, the configured BGE
 similarity threshold is a cutoff: if no chunk reaches it, no evidence is

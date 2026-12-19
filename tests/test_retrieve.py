@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from src.rrv.retrieve import ChunkRetriever
+from rrv.retrieve import ChunkRetriever
 
 
 class FakeEmbedder:

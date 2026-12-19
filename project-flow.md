@@ -19,7 +19,7 @@ through Gemini answer generation and sentence-level validation.
    models to be ready.
 2. The app searches for passages relevant to the question using BM25 lexical
    matching and BGE semantic similarity. Hybrid mode combines their rankings
-   with reciprocal rank fusion and returns up to five passages for Gemini.
+   with reciprocal rank fusion and returns up to three passages for Gemini.
 3. If the best semantic similarity is below the configured threshold, hybrid
    retrieval keeps only passages with a positive BM25 match. If no passages
    remain, the app does not send the question to Gemini.
@@ -27,10 +27,11 @@ through Gemini answer generation and sentence-level validation.
 ## 3. Generate an answer with Gemini
 
 1. The question and retrieved passages are sent to Gemini as numbered evidence.
-2. The prompt asks Gemini to use only that evidence, keep factual claims
-   separate, preserve qualifiers and normative terms such as "shall," "should,"
-   and "may," and avoid implying that partial passages represent the entire
-   document.
+2. The prompt asks Gemini to use only that evidence, synthesize broad topic
+   requests into a concise overview, combine related requirements without
+   repeating them, preserve qualifiers and normative terms such as "shall,"
+   "should," and "may," and avoid implying that partial passages represent the
+   entire document.
 3. Gemini returns the answer. The app rejects an empty response and reports an
    error if generation stopped at the configured output-token limit.
 
@@ -53,6 +54,13 @@ through Gemini answer generation and sentence-level validation.
    passages to the UI.
 
 The MiniCheck threshold was dev-tuned with top-3 retrieval, matching the
-sentence-level evidence limit. Question-answer retrieval uses up to five
-passages. The retrieval implementation is in `src/rrv/retrieve.py`; sentence
-splitting and validation are in `src/rrv/split.py` and `src/rrv/validate.py`.
+sentence-level evidence limit. Question-answer retrieval uses up to three
+passages. The retrieval implementation is in `src/retrieve.py`; sentence
+splitting and validation are in `src/split.py` and `src/validate.py`.
+Each evidence passage includes its exact source character offsets. Clicking an
+answer sentence pins its evidence; the source panel navigates through the
+available matches one at a time (for example, `1/3`, `2/3`, `3/3`) instead of
+guessing passage locations from repeated text.
+Ask mode shows each generated answer statement with its MiniCheck verdict and
+support score, without an overall review summary. The standalone
+answer-validation workflow retains its sentence verdicts and evidence.

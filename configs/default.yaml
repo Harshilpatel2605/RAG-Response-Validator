@@ -9,7 +9,7 @@ chunking:
 
 retrieval:
   mode: hybrid           # bm25 | semantic | hybrid
-  top_k: 5               # passages retrieved for the user's question
+  top_k: 3               # passages retrieved for the user's question
   validation_top_k: 3    # evidence chunks retrieved for each answer sentence
   rrf_k: 60              # reciprocal rank fusion constant
   embedding_model: BAAI/bge-small-en-v1.5
@@ -25,6 +25,7 @@ models:
 generation:
   # Answer generation provider; credentials are read from GEMINI_API_KEY.
   provider: gemini
-  model: gemini-3.8-flash
+  model: gemini-helium
   temperature: 0.0
-  max_tokens: 1024
+  thinking_level: low
+  max_tokens: 8192

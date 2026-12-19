@@ -1,22 +1,41 @@
-from .split import split_sentences
+from dataclasses import dataclass
+import re
+
+from .split import Sentence, split_sentences
 
 
-def _word_windows(words: list[str], target_words: int, overlap_words: int) -> list[str]:
+@dataclass(frozen=True)
+class TextChunk:
+    text: str
+    start: int
+    end: int
+
+
+def _word_windows(
+    sentence: Sentence, target_words: int, overlap_words: int
+) -> list[TextChunk]:
+    words = list(re.finditer(r"\S+", sentence.text))
     stride = target_words - overlap_words
     chunks = []
     for start in range(0, len(words), stride):
-        chunk_words = words[start : start + target_words]
-        if not chunk_words:
+        window = words[start : start + target_words]
+        if not window:
             break
-        chunks.append(" ".join(chunk_words))
+        chunks.append(
+            TextChunk(
+                text=" ".join(word.group() for word in window),
+                start=sentence.start + window[0].start(),
+                end=sentence.start + window[-1].end(),
+            )
+        )
         if start + target_words >= len(words):
             break
     return chunks
 
 
-def chunk_text(
+def chunk_text_with_offsets(
     text: str, target_words: int = 200, overlap_words: int = 40
-) -> list[str]:
+) -> list[TextChunk]:
     if target_words < 1:
         raise ValueError("target_words must be at least 1.")
     if overlap_words < 0 or overlap_words >= target_words:
@@ -26,16 +45,24 @@ def chunk_text(
 
     sentences = split_sentences(text)
     if not sentences:
-        return [text.strip()]
+        stripped = text.strip()
+        start = len(text) - len(text.lstrip())
+        return [TextChunk(stripped, start, start + len(stripped))]
 
     chunks = []
-    current_sentences = []
+    current_sentences: list[Sentence] = []
     current_word_count = 0
 
     def flush_current() -> None:
         nonlocal current_sentences, current_word_count
         if current_sentences:
-            chunks.append(" ".join(current_sentences))
+            chunks.append(
+                TextChunk(
+                    text=" ".join(sentence.text for sentence in current_sentences),
+                    start=current_sentences[0].start,
+                    end=current_sentences[-1].end,
+                )
+            )
             current_sentences = []
             current_word_count = 0
 
@@ -43,7 +70,7 @@ def chunk_text(
         words = sentence.text.split()
         if len(words) > target_words:
             flush_current()
-            chunks.extend(_word_windows(words, target_words, overlap_words))
+            chunks.extend(_word_windows(sentence, target_words, overlap_words))
             continue
 
         if current_sentences and current_word_count + len(words) > target_words:
@@ -53,7 +80,7 @@ def chunk_text(
             overlap = []
             overlap_count = 0
             for previous in reversed(previous_sentences):
-                previous_word_count = len(previous.split())
+                previous_word_count = len(previous.text.split())
                 if (
                     overlap_count + previous_word_count > overlap_words
                     or overlap_count + previous_word_count + len(words) > target_words
@@ -64,8 +91,17 @@ def chunk_text(
             current_sentences = overlap
             current_word_count = overlap_count
 
-        current_sentences.append(sentence.text)
+        current_sentences.append(sentence)
         current_word_count += len(words)
 
     flush_current()
     return chunks
+
+
+def chunk_text(
+    text: str, target_words: int = 200, overlap_words: int = 40
+) -> list[str]:
+    return [
+        chunk.text
+        for chunk in chunk_text_with_offsets(text, target_words, overlap_words)
+    ]

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from google.genai import types
 
-from src.rrv.generate import AnswerGenerationError, GeminiAnswerGenerator
+from rrv.generate import AnswerGenerationError, GeminiAnswerGenerator
 
 
 class FakeModels:
@@ -47,11 +47,17 @@ def test_gemini_generator_uses_question_and_retrieved_evidence():
     assert "When does the library close?" in client.models.request["contents"]
     assert "The library closes at six." in client.models.request["contents"]
     prompt = client.models.request["contents"]
-    assert "one independently verifiable claim" in prompt
+    assert "brief overview of the main points, usually in 2-4 sentences" in prompt
+    assert "remove duplicate points and repeated openings" in prompt
+    assert "Keep unrelated claims separate and each sentence easy to verify" in prompt
     assert "Preserve normative wording such as shall, should, and may" in prompt
     assert "do not imply this is a complete document summary" in prompt
     assert client.models.request["config"].temperature == 0.0
     assert client.models.request["config"].max_output_tokens == 128
+    assert (
+        client.models.request["config"].thinking_config.thinking_level
+        == types.ThinkingLevel.LOW
+    )
 
 
 def test_gemini_generator_rejects_answer_cut_off_by_token_limit():

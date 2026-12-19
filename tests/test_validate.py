@@ -1,5 +1,5 @@
-from src.rrv.retrieve import ChunkRetriever
-from src.rrv.validate import ResponseValidator
+from rrv.retrieve import ChunkRetriever
+from rrv.validate import ResponseValidator
 
 
 class FakeEmbedder:
@@ -57,9 +57,10 @@ def test_validator_returns_sentence_verdict_with_retrieved_evidence():
         FakeEmbedder([1.0, 0.0]),
         minicheck,
     )
+    document = "Evidence supports the verified statement."
 
     result = validator.validate(
-        "Evidence supports the verified statement.",
+        document,
         "Verified statement.",
     )
 
@@ -68,6 +69,10 @@ def test_validator_returns_sentence_verdict_with_retrieved_evidence():
     assert result["sentences"][0]["evidence"][0]["text"] == (
         "Evidence supports the verified statement."
     )
+    evidence = result["sentences"][0]["evidence"][0]
+    assert evidence["start"] == 0
+    assert evidence["end"] == len(document)
+    assert document[evidence["start"] : evidence["end"]] == evidence["text"]
     assert minicheck.docs == ["Evidence supports the verified statement."]
     assert minicheck.claims == ["Verified statement."]
     assert result["thresholds"] == {

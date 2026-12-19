@@ -5,7 +5,7 @@ from typing import Any, Callable, Literal
 
 import yaml
 
-from .chunk import chunk_text
+from .chunk import chunk_text_with_offsets
 from .retrieve import (
     ChunkRetriever,
     RetrievedChunk,
@@ -36,13 +36,14 @@ class ResponseValidator:
 
         chunking = self.config["chunking"]
         retrieval = self.config["retrieval"]
-        chunks = chunk_text(
+        chunk_spans = chunk_text_with_offsets(
             document,
             target_words=int(chunking["target_words"]),
             overlap_words=int(chunking["overlap_words"]),
         )
-        if not chunks:
+        if not chunk_spans:
             raise ValueError("The document did not produce any evidence chunks.")
+        chunks = [chunk.text for chunk in chunk_spans]
 
         mode = retrieval["mode"]
         similarity_threshold = float(retrieval["similarity_threshold"])
@@ -52,6 +53,7 @@ class ResponseValidator:
             top_k=int(retrieval["top_k"]),
             rrf_k=int(retrieval["rrf_k"]),
             embedder=self.embedder,
+            chunk_offsets=[(chunk.start, chunk.end) for chunk in chunk_spans],
             similarity_threshold=(
                 similarity_threshold if mode in {"semantic", "hybrid"} else None
             ),
@@ -74,6 +76,8 @@ class ResponseValidator:
                 "retrieval_score": result.score,
                 "semantic_similarity": result.semantic_similarity,
                 "bm25_score": result.bm25_score,
+                "start": result.start,
+                "end": result.end,
             }
             for result in results
         ]
@@ -210,7 +214,7 @@ def load_response_validator(
     config_path: Path | None = None,
 ) -> ResponseValidator:
     started_at = perf_counter()
-    project_root = Path(__file__).resolve().parents[2]
+    project_root = Path(__file__).resolve().parents[1]
     if config_path is None:
         config_path = project_root / "configs" / "default.yaml"
 
