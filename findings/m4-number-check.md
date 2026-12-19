@@ -36,8 +36,8 @@ verdict.
 
 This is a simple token-presence check, not numerical entailment: a number can
 appear in evidence while referring to a different fact, and a valid equivalent
-expressed in words or different units may not match. The current false alarms
-also depend on the 0.71 BGE similarity threshold and retrieved top-3 chunks.
-Re-measure after choosing the BGE threshold on dev. Keep strict enforcement disabled unless
-later held-out evaluation supports it; do not tune the final decision using the
-held-out test split.
+expressed in words or different units may not match. The saved measurement above
+used the earlier **0.71** BGE cutoff and **0.20** MiniCheck threshold (since
+replaced by `null` and **0.06** in [the M3 findings](m3-minicheck-retrieval.md)).
+Keep strict enforcement disabled by default; re-measure only after running
+the frozen configuration if strict numeric checks are revisited.

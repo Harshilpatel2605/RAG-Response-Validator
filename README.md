@@ -252,9 +252,8 @@ Gemini is not configured, the app still starts for local answer validation;
 question requests report the configuration problem. Answer-sentence evidence
 retrieval batches the sentence embeddings into one model call. The interactive
 retrieval defaults use 150-word chunks (40-word overlap) and up to three
-passages. The MiniCheck threshold (`0.20`) was dev-tuned with top-3 retrieval;
-re-evaluate it with the current settings before treating verdict scores as
-calibrated.
+passages. The BGE similarity cutoff is disabled (`null`), and the MiniCheck
+support threshold (`0.06`) was dev-tuned on hybrid top-3 retrieval (F1 `0.4741`).
 
 Gemini is prompted to keep answer sentences atomic, preserve the source's
 qualifiers and normative wording, and avoid treating partial retrieved passages
@@ -339,7 +338,7 @@ positive class = *unsupported*, headline metric = **F1**.
 | M0 | Setup | Repo created, env installs, tests run, RAGTruth cloned |
 | M1 | Data + baseline | Implemented: prepared splits, sentence-offset tests, and dev-only V1 similarity F1 |
 | M2 | MiniCheck | V2 runs on dev sample then full dev |
-| M3 | Retrieval | Full-dev hybrid top-3 run complete; offline BGE similarity-threshold comparison is ready to run (see [M3 findings](findings/m3-minicheck-retrieval.md)) |
+| M3 | Retrieval | Complete on dev: BGE cutoff disabled (`null`), MiniCheck tuned to `0.06` (F1 `0.4741`; see [M3 findings](findings/m3-minicheck-retrieval.md)) |
 | M4 | Number check | Offline experiment measured on dev; not used by the interactive app |
 | M5 | Final eval | Test runner is ready; execute only after dev thresholds are selected and frozen |
 | M6 | App | API + Gemini question answering + sentence validation UI (implemented; real-model/API smoke test pending) |

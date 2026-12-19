@@ -46,7 +46,12 @@ class ResponseValidator:
         chunks = [chunk.text for chunk in chunk_spans]
 
         mode = retrieval["mode"]
-        similarity_threshold = float(retrieval["similarity_threshold"])
+        raw_similarity_threshold = retrieval["similarity_threshold"]
+        similarity_threshold = (
+            float(raw_similarity_threshold)
+            if raw_similarity_threshold is not None
+            else None
+        )
         return ChunkRetriever(
             chunks,
             mode=mode,
@@ -98,7 +103,12 @@ class ResponseValidator:
         retrieval = self.config["retrieval"]
         minicheck_config = self.config["models"]["minicheck"]
         mode = retrieval["mode"]
-        similarity_threshold = float(retrieval["similarity_threshold"])
+        raw_similarity_threshold = retrieval["similarity_threshold"]
+        similarity_threshold = (
+            float(raw_similarity_threshold)
+            if raw_similarity_threshold is not None
+            else None
+        )
         if retriever is None:
             retriever = self.create_retriever(document)
 

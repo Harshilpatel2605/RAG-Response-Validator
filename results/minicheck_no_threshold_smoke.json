@@ -1,0 +1,41 @@
+{
+  "split": "dev",
+  "sampled": true,
+  "method": "MiniCheck on top-k retrieved evidence chunks",
+  "retrieval_mode": "hybrid",
+  "top_k": 3,
+  "rrf_k": 60,
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "bge_similarity_threshold": null,
+  "minicheck_model": "flan-t5-large",
+  "configured_minicheck_threshold": 0.2,
+  "metrics_at_configured_threshold": {
+    "threshold": 0.2,
+    "f1_unsupported": 0.2222222222222222,
+    "precision_unsupported": 0.14285714285714285,
+    "recall_unsupported": 0.5,
+    "predicted_unsupported": 7
+  },
+  "seed": 42,
+  "sentence_count": 32,
+  "full_dev_sentence_count": 12710,
+  "unsupported_sentence_count": 2,
+  "evidence_document_count": 28,
+  "evidence_chunk_count": 154,
+  "retrieval_miss_count": 0,
+  "retrieval_miss_supported_count": 0,
+  "retrieval_miss_unsupported_count": 0,
+  "tuned_minicheck_threshold": 0.05,
+  "metrics_at_tuned_threshold": {
+    "threshold": 0.05,
+    "f1_unsupported": 0.5,
+    "precision_unsupported": 0.5,
+    "recall_unsupported": 0.5,
+    "predicted_unsupported": 2
+  },
+  "threshold": 0.05,
+  "f1_unsupported": 0.5,
+  "precision_unsupported": 0.5,
+  "recall_unsupported": 0.5,
+  "predicted_unsupported": 2
+}

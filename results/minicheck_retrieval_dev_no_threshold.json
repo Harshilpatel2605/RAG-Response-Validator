@@ -1,0 +1,41 @@
+{
+  "split": "dev",
+  "sampled": false,
+  "method": "MiniCheck on top-k retrieved evidence chunks",
+  "retrieval_mode": "hybrid",
+  "top_k": 3,
+  "rrf_k": 60,
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "bge_similarity_threshold": null,
+  "minicheck_model": "flan-t5-large",
+  "configured_minicheck_threshold": 0.2,
+  "metrics_at_configured_threshold": {
+    "threshold": 0.2,
+    "f1_unsupported": 0.42372381233402184,
+    "precision_unsupported": 0.31041936878512755,
+    "recall_unsupported": 0.6672862453531598,
+    "predicted_unsupported": 2313
+  },
+  "seed": 42,
+  "sentence_count": 12710,
+  "full_dev_sentence_count": 12710,
+  "unsupported_sentence_count": 1076,
+  "evidence_document_count": 327,
+  "evidence_chunk_count": 1221,
+  "retrieval_miss_count": 0,
+  "retrieval_miss_supported_count": 0,
+  "retrieval_miss_unsupported_count": 0,
+  "tuned_minicheck_threshold": 0.06,
+  "metrics_at_tuned_threshold": {
+    "threshold": 0.06,
+    "f1_unsupported": 0.4741340530814215,
+    "precision_unsupported": 0.4594594594594595,
+    "recall_unsupported": 0.48977695167286245,
+    "predicted_unsupported": 1147
+  },
+  "threshold": 0.06,
+  "f1_unsupported": 0.4741340530814215,
+  "precision_unsupported": 0.4594594594594595,
+  "recall_unsupported": 0.48977695167286245,
+  "predicted_unsupported": 1147
+}

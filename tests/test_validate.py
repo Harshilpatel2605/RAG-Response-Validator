@@ -231,3 +231,24 @@ def test_validator_rejects_empty_document_or_answer():
         assert str(error) == "Answer text must not be empty."
     else:
         raise AssertionError("Expected empty answer to be rejected.")
+
+
+def test_validator_supports_disabled_similarity_threshold():
+    config = _config()
+    config["retrieval"]["similarity_threshold"] = None
+    minicheck = FakeMiniCheck(0.8)
+    validator = ResponseValidator(
+        config,
+        FakeEmbedder([0.0, 1.0]),
+        minicheck,
+    )
+
+    result = validator.validate(
+        "Evidence supports the verified statement.",
+        "A different claim.",
+    )
+
+    assert result["thresholds"]["bge_similarity"] is None
+    assert result["sentences"][0]["verdict"] == "supported"
+    assert result["sentences"][0]["support_score"] == 0.8
+    assert len(result["sentences"][0]["evidence"]) == 1
