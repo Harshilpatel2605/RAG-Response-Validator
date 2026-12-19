@@ -3,14 +3,14 @@ import logging
 from collections import OrderedDict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Lock
 from time import monotonic, perf_counter
 from typing import Callable, Literal
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
@@ -77,6 +77,11 @@ class ProgressResponse(BaseModel):
     message: str
 
 
+class DocumentIndexStatusResponse(BaseModel):
+    status: Literal["indexing", "ready", "failed"]
+    message: str
+
+
 class EvidenceResponse(BaseModel):
     chunk_index: int
     text: str
@@ -85,20 +90,11 @@ class EvidenceResponse(BaseModel):
     bm25_score: float | None
 
 
-class NumberCheckResponse(BaseModel):
-    enabled: bool
-    enforced: bool
-    passed: bool | None
-    checked_numbers: list[str]
-    missing_numbers: list[str]
-
-
 class SentenceValidationResponse(BaseModel):
     sentence: str
     verdict: Literal["supported", "unsupported"]
     support_score: float
     reason: str | None
-    number_check: NumberCheckResponse | None = None
     evidence: list[EvidenceResponse]
 
 
@@ -117,8 +113,11 @@ class AskResponse(BaseModel):
 @dataclass
 class CachedDocument:
     text: str
-    retriever: ChunkRetriever
+    retriever: ChunkRetriever | None
     expires_at: float
+    status: Literal["indexing", "ready", "failed"]
+    indexing_error: str | None = None
+    index_ready: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 logger = logging.getLogger("uvicorn.error")
@@ -200,7 +199,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             pass
         application.state.model_warmup_task = None
         with application.state.document_cache_lock:
+            cached_documents = list(application.state.document_cache.values())
             application.state.document_cache.clear()
+            for cached in cached_documents:
+                _mark_document_index_failed(
+                    cached,
+                    "The server is shutting down; upload the document again.",
+                )
 
 
 app = FastAPI(title="RAG Response Validator", lifespan=lifespan)
@@ -228,7 +233,13 @@ class ProgressAccessLogFilter(logging.Filter):
         return not (
             method == "GET"
             and isinstance(path, str)
-            and path.startswith("/api/progress/")
+            and (
+                path.startswith("/api/progress/")
+                or (
+                    path.startswith("/api/documents/")
+                    and path.endswith("/status")
+                )
+            )
             and status_code == 200
         )
 
@@ -259,7 +270,15 @@ def _purge_expired_documents(app: FastAPI, now: float) -> None:
         if cached.expires_at <= now
     ]
     for document_id in expired_ids:
-        app.state.document_cache.pop(document_id, None)
+        cached = app.state.document_cache.pop(document_id)
+        _mark_document_index_failed(cached, "The temporary document index expired.")
+
+
+def _mark_document_index_failed(cached: CachedDocument, message: str) -> None:
+    if cached.status == "indexing":
+        cached.indexing_error = message
+        cached.status = "failed"
+        cached.index_ready.set()
 
 
 async def _expire_document_cache(app: FastAPI) -> None:
@@ -270,7 +289,7 @@ async def _expire_document_cache(app: FastAPI) -> None:
 
 
 def _cache_document(
-    app: FastAPI, document: str, retriever: ChunkRetriever
+    app: FastAPI, document: str, retriever: ChunkRetriever | None = None
 ) -> UUID:
     now = monotonic()
     document_id = uuid4()
@@ -280,9 +299,16 @@ def _cache_document(
             text=document,
             retriever=retriever,
             expires_at=now + DOCUMENT_CACHE_TTL_SECONDS,
+            status="ready" if retriever is not None else "indexing",
         )
+        if retriever is not None:
+            app.state.document_cache[document_id].index_ready.set()
         while len(app.state.document_cache) > DOCUMENT_CACHE_MAX_ENTRIES:
-            app.state.document_cache.popitem(last=False)
+            _, evicted = app.state.document_cache.popitem(last=False)
+            _mark_document_index_failed(
+                evicted,
+                "The temporary document index was evicted from the server cache.",
+            )
     return document_id
 
 
@@ -298,7 +324,7 @@ def _get_cached_document(app: FastAPI, document_id: UUID) -> CachedDocument | No
 
 def _resolve_document(
     app: FastAPI, document: str | None, document_id: UUID | None
-) -> tuple[str, ChunkRetriever | None]:
+) -> tuple[str, CachedDocument | None]:
     if document_id is not None:
         cached = _get_cached_document(app, document_id)
         if cached is None:
@@ -306,10 +332,75 @@ def _resolve_document(
                 status_code=404,
                 detail="This document's temporary index expired or is unavailable. Re-upload it to continue.",
             )
-        return cached.text, cached.retriever
+        return cached.text, cached
     if document is None or not document.strip():
         raise HTTPException(status_code=400, detail="Document text must not be empty.")
     return document, None
+
+
+async def _build_document_index(app: FastAPI, document_id: UUID) -> None:
+    cached = _get_cached_document(app, document_id)
+    if cached is None:
+        return
+
+    started_at = perf_counter()
+    logger.info("[rrv] Background document indexing started.")
+    try:
+        await _wait_for_model_warmup(app)
+        async with app.state.validation_lock:
+            with app.state.document_cache_lock:
+                if app.state.document_cache.get(document_id) is not cached:
+                    return
+
+            validator = app.state.response_validator
+            if validator is None:
+                error = app.state.response_validator_error or "Models are unavailable."
+                raise RuntimeError(f"Local validation models failed to load: {error}")
+            retriever = await run_in_threadpool(
+                validator.create_retriever,
+                cached.text,
+            )
+
+        with app.state.document_cache_lock:
+            if app.state.document_cache.get(document_id) is not cached:
+                return
+            cached.retriever = retriever
+            cached.status = "ready"
+            cached.index_ready.set()
+        logger.info(
+            "[rrv] Background document index ready: chunks=%d elapsed=%.2fs.",
+            len(retriever.chunks),
+            perf_counter() - started_at,
+        )
+    except Exception as error:
+        message = str(error) or type(error).__name__
+        with app.state.document_cache_lock:
+            if app.state.document_cache.get(document_id) is cached:
+                cached.indexing_error = message
+                cached.status = "failed"
+                cached.index_ready.set()
+        logger.exception(
+            "[rrv] Background document indexing failed after %.2fs: %s.",
+            perf_counter() - started_at,
+            message,
+        )
+
+
+async def _require_document_index(
+    app: FastAPI, cached: CachedDocument
+) -> ChunkRetriever:
+    await cached.index_ready.wait()
+    if cached.status == "failed":
+        raise HTTPException(
+            status_code=503,
+            detail=f"Document indexing failed: {cached.indexing_error or 'unknown error'}",
+        )
+    if cached.retriever is None:
+        raise HTTPException(
+            status_code=503,
+            detail="The document index is not available. Please re-upload the document.",
+        )
+    return cached.retriever
 
 
 async def _wait_for_model_warmup(app: FastAPI) -> None:
@@ -345,9 +436,39 @@ async def get_progress(request_id: UUID, request: Request) -> ProgressResponse:
     return ProgressResponse(stage=stage, message=PROGRESS_MESSAGES[stage])
 
 
+@app.get(
+    "/api/documents/{document_id}/status",
+    response_model=DocumentIndexStatusResponse,
+    include_in_schema=False,
+)
+async def get_document_index_status(
+    document_id: UUID, request: Request
+) -> DocumentIndexStatusResponse:
+    cached = _get_cached_document(request.app, document_id)
+    if cached is None:
+        raise HTTPException(
+            status_code=404,
+            detail="This document's temporary index expired or is unavailable. Re-upload it to continue.",
+        )
+    if cached.status == "ready":
+        message = "Document index ready."
+    elif cached.status == "failed":
+        message = (
+            f"Document indexing failed: {cached.indexing_error or 'unknown error'}"
+        )
+    else:
+        message = "Text extracted. Preparing the search index…"
+    return DocumentIndexStatusResponse(
+        status=cached.status,
+        message=message,
+    )
+
+
 @app.post("/api/documents", response_model=DocumentUploadResponse)
 async def upload_document(
-    request: Request, file: UploadFile = File(...)
+    request: Request,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
 ) -> DocumentUploadResponse:
     started_at = perf_counter()
     logger.info("[rrv] Document upload started.")
@@ -369,37 +490,8 @@ async def upload_document(
         perf_counter() - started_at,
     )
 
-    warmup_wait_started_at = perf_counter()
-    await _wait_for_model_warmup(request.app)
-    logger.info(
-        "[rrv] Waited %.2fs for model warmup before indexing the document.",
-        perf_counter() - warmup_wait_started_at,
-    )
-    index_started_at = perf_counter()
-    async with request.app.state.validation_lock:
-        validator = request.app.state.response_validator
-        if validator is None:
-            error = request.app.state.response_validator_error
-            if error is not None:
-                raise HTTPException(
-                    status_code=503,
-                    detail=f"Local validation models failed to load: {error}",
-                )
-            logger.info("[rrv] Loading local validation models.")
-            validator = await run_in_threadpool(load_response_validator)
-            request.app.state.response_validator = validator
-        try:
-            retriever = await run_in_threadpool(validator.create_retriever, text)
-        except ValueError as error:
-            logger.warning("[rrv] Document indexing rejected: %s", error)
-            raise HTTPException(status_code=400, detail=str(error)) from error
-
-    document_id = _cache_document(request.app, text, retriever)
-    logger.info(
-        "[rrv] Document index ready: chunks=%d elapsed=%.2fs.",
-        len(retriever.chunks),
-        perf_counter() - index_started_at,
-    )
+    document_id = _cache_document(request.app, text)
+    background_tasks.add_task(_build_document_index, request.app, document_id)
     return DocumentUploadResponse(
         document_id=document_id,
         filename=file.filename or "uploaded document",
@@ -416,7 +508,7 @@ async def validate_response(
 ) -> ValidationResponse:
     started_at = perf_counter()
     logger.info("[rrv] Answer validation request started.")
-    document, cached_retriever = _resolve_document(
+    document, cached_document = _resolve_document(
         request.app,
         payload.document,
         payload.document_id,
@@ -428,6 +520,11 @@ async def validate_response(
     _set_progress(request.app, payload.request_id, "preparing")
     try:
         await _wait_for_model_warmup(request.app)
+        cached_retriever = (
+            await _require_document_index(request.app, cached_document)
+            if cached_document is not None
+            else None
+        )
         async with request.app.state.validation_lock:
             validator = request.app.state.response_validator
             if validator is None:
@@ -474,7 +571,7 @@ async def validate_response(
 async def ask_question(payload: AskRequest, request: Request) -> AskResponse:
     started_at = perf_counter()
     logger.info("[rrv] Question request started.")
-    document, cached_retriever = _resolve_document(
+    document, cached_document = _resolve_document(
         request.app,
         payload.document,
         payload.document_id,
@@ -486,6 +583,11 @@ async def ask_question(payload: AskRequest, request: Request) -> AskResponse:
     _set_progress(request.app, payload.request_id, "preparing")
     try:
         await _wait_for_model_warmup(request.app)
+        cached_retriever = (
+            await _require_document_index(request.app, cached_document)
+            if cached_document is not None
+            else None
+        )
         async with request.app.state.validation_lock:
             generator = request.app.state.answer_generator
             if generator is None:

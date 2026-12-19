@@ -4,12 +4,13 @@
 seed: 42
 
 chunking:
-  target_words: 200      # approximate chunk size in words
+  target_words: 150      # approximate chunk size in words
   overlap_words: 40      # overlap between consecutive chunks
 
 retrieval:
   mode: hybrid           # bm25 | semantic | hybrid
-  top_k: 3
+  top_k: 5               # passages retrieved for the user's question
+  validation_top_k: 3    # evidence chunks retrieved for each answer sentence
   rrf_k: 60              # reciprocal rank fusion constant
   embedding_model: BAAI/bge-small-en-v1.5
   similarity_threshold: 0.71  # current baseline; reselect with the dev comparison
@@ -19,11 +20,7 @@ models:
     name: flan-t5-large                       # passed to MiniCheck(model_name=...)
     hf_repo: lytang/MiniCheck-Flan-T5-Large   # HF Hub repo (weights cached in ./ckpts)
     cache_dir: ./ckpts
-    support_threshold: 0.2  # dev-tuned for hybrid top-3; validate on held-out test
-
-decision:
-  number_check_enabled: true
-  number_check_enforce: false  # advisory until held-out evaluation supports hard failures
+    support_threshold: 0.2  # dev-tuned on top-3; re-evaluate for current retrieval settings
 
 generation:
   # Answer generation provider; credentials are read from GEMINI_API_KEY.

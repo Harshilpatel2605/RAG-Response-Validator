@@ -46,6 +46,10 @@ def test_gemini_generator_uses_question_and_retrieved_evidence():
     assert client.models.request["model"] == "test-model"
     assert "When does the library close?" in client.models.request["contents"]
     assert "The library closes at six." in client.models.request["contents"]
+    prompt = client.models.request["contents"]
+    assert "one independently verifiable claim" in prompt
+    assert "Preserve normative wording such as shall, should, and may" in prompt
+    assert "do not imply this is a complete document summary" in prompt
     assert client.models.request["config"].temperature == 0.0
     assert client.models.request["config"].max_output_tokens == 128
 

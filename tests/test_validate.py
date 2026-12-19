@@ -42,14 +42,11 @@ def _config():
         "retrieval": {
             "mode": "hybrid",
             "top_k": 3,
+            "validation_top_k": 3,
             "rrf_k": 60,
             "similarity_threshold": 0.71,
         },
         "models": {"minicheck": {"support_threshold": 0.5}},
-        "decision": {
-            "number_check_enabled": True,
-            "number_check_enforce": False,
-        },
     }
 
 
@@ -96,6 +93,31 @@ def test_validator_batches_retrieval_embeddings_for_answer_sentences():
     ]
     assert minicheck.claims == answer_sentences
     assert all(item["verdict"] == "supported" for item in result["sentences"])
+
+
+def test_validator_limits_each_sentence_to_configured_evidence_chunks():
+    chunks = [f"Evidence passage {index}." for index in range(5)]
+    embedder = FakeEmbedder([1.0, 0.0])
+    retriever = ChunkRetriever(
+        chunks,
+        mode="hybrid",
+        top_k=5,
+        embedder=embedder,
+        similarity_threshold=0.71,
+    )
+    minicheck = FakeMiniCheck(0.9)
+    validator = ResponseValidator(_config(), embedder, minicheck)
+
+    result = validator.validate(
+        " ".join(chunks),
+        "Verified statement.",
+        retriever=retriever,
+    )
+
+    sentence = result["sentences"][0]
+    assert len(sentence["evidence"]) == 3
+    assert minicheck.docs == ["\n\n".join(chunks[:3])]
+    assert embedder.calls == [chunks, ["Verified statement."]]
 
 
 def test_validator_runs_minicheck_for_bm25_fallback_evidence():
@@ -163,16 +185,9 @@ def test_validator_marks_claim_unsupported_when_bge_finds_no_evidence():
     assert "BGE similarity threshold" in result["sentences"][0]["reason"]
     assert minicheck.docs == []
     assert minicheck.claims == []
-    assert result["sentences"][0]["number_check"] == {
-        "enabled": True,
-        "enforced": False,
-        "passed": None,
-        "checked_numbers": [],
-        "missing_numbers": [],
-    }
 
 
-def test_validator_marks_numeric_claim_unsupported_when_value_is_absent():
+def test_validator_does_not_apply_a_separate_numeric_rule():
     validator = ResponseValidator(
         _config(),
         FakeEmbedder([1.0, 0.0]),
@@ -187,57 +202,8 @@ def test_validator_marks_numeric_claim_unsupported_when_value_is_absent():
     sentence = result["sentences"][0]
     assert sentence["verdict"] == "supported"
     assert sentence["support_score"] == 0.9
-    assert sentence["number_check"] == {
-        "enabled": True,
-        "enforced": False,
-        "passed": False,
-        "checked_numbers": ["1000", "30%"],
-        "missing_numbers": ["30%"],
-    }
     assert sentence["reason"] is None
-
-
-def test_validator_can_enforce_numeric_mismatches():
-    config = _config()
-    config["decision"]["number_check_enforce"] = True
-    validator = ResponseValidator(
-        config,
-        FakeEmbedder([1.0, 0.0]),
-        FakeMiniCheck(0.9),
-    )
-
-    result = validator.validate(
-        "The verified amount is 10.",
-        "The amount is 20.",
-    )
-
-    assert result["sentences"][0]["verdict"] == "unsupported"
-    assert result["sentences"][0]["number_check"]["enforced"] is True
-    assert "numbers" in result["sentences"][0]["reason"]
-
-
-def test_validator_reports_numeric_check_disabled():
-    config = _config()
-    config["decision"]["number_check_enabled"] = False
-    validator = ResponseValidator(
-        config,
-        FakeEmbedder([1.0, 0.0]),
-        FakeMiniCheck(0.9),
-    )
-
-    result = validator.validate(
-        "The verified amount is 10.",
-        "The amount is 20.",
-    )
-
-    assert result["sentences"][0]["verdict"] == "supported"
-    assert result["sentences"][0]["number_check"] == {
-        "enabled": False,
-        "enforced": False,
-        "passed": None,
-        "checked_numbers": [],
-        "missing_numbers": [],
-    }
+    assert "number_check" not in sentence
 
 
 def test_validator_rejects_empty_document_or_answer():

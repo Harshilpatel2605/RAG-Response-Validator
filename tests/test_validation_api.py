@@ -248,6 +248,7 @@ def test_validate_endpoint_returns_sentence_results(monkeypatch, caplog):
     assert response.status_code == 200
     assert response.json()["sentences"][0]["verdict"] == "supported"
     assert response.json()["sentences"][0]["evidence"][0]["text"] == "Source evidence."
+    assert "number_check" not in response.json()["sentences"][0]
     assert "[rrv] Answer validation request started." in caplog.text
     assert "[rrv] Answer validation complete: sentences=1 supported=1" in caplog.text
     assert fake_validator.progress_stages == ["retrieving", "checking"]

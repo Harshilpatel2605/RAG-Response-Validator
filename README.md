@@ -180,23 +180,21 @@ threshold and does **not** tune on test:
 ```python
 %cd /content/RAG-Response-Validator
 !python eval/run_minicheck.py --split test --output results/minicheck_retrieval_test_full.json --scores-output data/processed/minicheck_retrieval_test_full_scores.jsonl
-!python eval/evaluate_number_check.py --split test --scores-file data/processed/minicheck_retrieval_test_full_scores.jsonl --output results/minicheck_number_check_test.json
 ```
 
 Save and report the resulting metrics without changing thresholds based on
 test performance.
 
-The number-check-only dev comparison can use the existing saved baseline scores
-without loading either model:
+The standalone number-check experiment can compare an optional numeric signal
+against saved baseline scores without loading either model. It is not part of
+the interactive app's validation flow:
 
 ```python
 %cd /content/RAG-Response-Validator
 !python eval/evaluate_number_check.py
 ```
 
-The report is written to `results/minicheck_number_check_dev.json`. The current
-number checker is advisory in the app; the report also shows what would happen
-if it were configured to hard-fail a sentence.
+The report is written to `results/minicheck_number_check_dev.json`.
 
 ### Calibrate the BGE similarity threshold
 
@@ -234,25 +232,35 @@ question** to retrieve relevant passages, generate a Gemini answer, and check
 its sentences, or choose **Check an answer** to validate text you provide.
 Scanned/image-only PDFs are not supported because OCR has not been added.
 
-The upload endpoint extracts text, builds its document chunks and embeddings,
-and returns the text, basic counts, and a temporary document ID. `/api/ask`
-uses that ID to retrieve evidence for the question, calls Gemini with those
-excerpts, and validates the generated answer. `/api/validate` uses the same
-index to check an answer you provide. Both return sentence verdicts, MiniCheck
-scores, and evidence. The server keeps at most 10 document indexes in memory
-for up to 30 minutes; expired indexes are periodically removed, and restarting
-the app clears them. No uploaded file, extracted text, or index is written to
-disk or a database. The browser also keeps the extracted text locally for
-display until the page is refreshed. At startup, the Gemini client and local
-validation models begin loading concurrently in the background, so the UI is
-available immediately. Upload, Ask, and validation requests wait for the
-models they need to finish loading before proceeding.
+The upload endpoint extracts and returns text, basic counts, and a temporary
+document ID immediately. It then builds the document chunks and embeddings in
+the background; the source text is shown while indexing continues. The UI
+enables Ask and Validate once indexing is ready, and requests using the API
+directly wait for the index if necessary. `/api/ask` uses the ID to retrieve
+evidence for the question, calls Gemini with those excerpts, and validates the
+generated answer. `/api/validate` uses the same index to check an answer you
+provide. Both return sentence verdicts, MiniCheck scores, and evidence. The
+server keeps at most 10 document indexes in memory for up to 30 minutes;
+expired indexes are periodically removed, and restarting the app clears them.
+No uploaded file, extracted text, or index is written to disk or a database.
+The browser also keeps the extracted text locally for display until the page is
+refreshed. At startup, the Gemini client and local validation models begin
+loading concurrently in the background, so the UI is available immediately.
+Document indexing proceeds after local models finish loading.
 The BGE and MiniCheck models load sequentially to limit peak memory use. If
 Gemini is not configured, the app still starts for local answer validation;
 question requests report the configuration problem. Answer-sentence evidence
-retrieval batches the sentence embeddings into one model call. The current
-MiniCheck threshold (`0.20`) is tuned on dev and still needs validation on the
-held-out test split.
+retrieval batches the sentence embeddings into one model call. The interactive
+retrieval defaults use 150-word chunks (40-word overlap) and up to five
+passages. The MiniCheck threshold (`0.20`) was dev-tuned with top-3 retrieval;
+re-evaluate it with the current settings before treating verdict scores as
+calibrated.
+
+Gemini is prompted to keep answer sentences atomic, preserve the source's
+qualifiers and normative wording, and avoid treating partial retrieved passages
+as a complete document summary. A prompt cannot compensate for missing
+evidence: broad summary questions may need section-aware or whole-document
+retrieval.
 
 On low-memory systems, MiniCheck may offload model weights to `ckpts/offload`;
 allow disk space there and expect CPU inference to be slower.
@@ -308,8 +316,7 @@ Per answer sentence:
 2. **Split** the answer into sentences (handles numbered/bulleted lists).
 3. **Retrieve** evidence: hybrid search (semantic BGE + BM25, fused by RRF), top-k chunks.
 4. **Score** support with MiniCheck (probability of "supported").
-5. **Number check**: digit-form values absent from retrieved evidence are flagged for review. Hard-fail behavior is configurable and disabled by default.
-6. **Decide**: no evidence or a support score below the configured threshold is unsupported. A numeric mismatch changes the verdict only when strict number checking is enabled.
+5. **Decide**: no evidence or a support score below the configured threshold is unsupported.
 
 The retrieval implementation is in `src/rrv/retrieve.py`. It supports no
 retrieval, BM25, semantic BGE similarity, and hybrid BM25+semantic ranking. Hybrid mode
@@ -333,7 +340,7 @@ positive class = *unsupported*, headline metric = **F1**.
 | M1 | Data + baseline | Implemented: prepared splits, sentence-offset tests, and dev-only V1 similarity F1 |
 | M2 | MiniCheck | V2 runs on dev sample then full dev |
 | M3 | Retrieval | Full-dev hybrid top-3 run complete; offline BGE similarity-threshold comparison is ready to run (see [M3 findings](findings/m3-minicheck-retrieval.md)) |
-| M4 | Number check | Implemented as an advisory signal; strict-mode impact measured on dev |
+| M4 | Number check | Offline experiment measured on dev; not used by the interactive app |
 | M5 | Final eval | Test runner is ready; execute only after dev thresholds are selected and frozen |
 | M6 | App | API + Gemini question answering + sentence validation UI (implemented; real-model/API smoke test pending) |
 | M7 | Packaging | README, tests green, secrets check |

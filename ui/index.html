@@ -256,6 +256,10 @@
         display: none;
       }
 
+      .progress-indicator[data-stage="indexing"] .progress-track {
+        display: none;
+      }
+
       @media (prefers-reduced-motion: reduce) {
         .progress-fill {
           width: 28%;
@@ -620,10 +624,10 @@
 
           <p id="upload-status" role="status" aria-live="polite">Choose a file to begin.</p>
           <div id="upload-progress" class="progress-indicator" hidden>
-            <div class="progress-track" role="progressbar" aria-label="Uploading and extracting document" aria-valuetext="In progress">
+            <div class="progress-track" role="progressbar" aria-label="Preparing document index" aria-valuetext="In progress">
               <span class="progress-fill"></span>
             </div>
-            <p class="progress-label">Extracting text and preparing its index…</p>
+            <p class="progress-label">Extracting document text…</p>
           </div>
 
           <div id="source-empty" class="source-empty">
@@ -779,6 +783,8 @@
       let uploading = false;
       let checking = false;
       let uploadedCurrentFile = false;
+      let documentIndexReady = false;
+      let indexStatusController = null;
       let sourceText = "";
       let selectedSentence = null;
       let selectedEvidence = null;
@@ -788,9 +794,9 @@
         uploadButton.disabled =
           uploading || !fileInput.files.length || uploadedCurrentFile;
         askButton.disabled =
-          checking || !hasDocument || !questionInput.value.trim();
+          checking || !hasDocument || !documentIndexReady || !questionInput.value.trim();
         checkButton.disabled =
-          checking || !hasDocument || !answerInput.value.trim();
+          checking || !hasDocument || !documentIndexReady || !answerInput.value.trim();
       }
 
       function setStatus(element, message, isError = false) {
@@ -853,6 +859,65 @@
 
         void poll();
         return () => controller.abort();
+      }
+
+      function watchDocumentIndex(documentId) {
+        indexStatusController = new AbortController();
+        const {signal} = indexStatusController;
+        const progressLabel = uploadProgress.querySelector(".progress-label");
+
+        async function poll() {
+          while (!signal.aborted) {
+            try {
+              const response = await fetch(
+                `/api/documents/${documentId}/status`,
+                {signal},
+              );
+              if (response.status === 404) {
+                const error = await response.json();
+                uploadProgress.hidden = true;
+                uploadButton.textContent = "Index unavailable";
+                setStatus(
+                  uploadStatus,
+                  error.detail || "The temporary document index is unavailable.",
+                  true,
+                );
+                updateControls();
+                return;
+              }
+              const status = await readApiResponse(
+                response,
+                "The document index status could not be checked.",
+              );
+              uploadProgress.dataset.stage = "indexing";
+              progressLabel.textContent = status.message;
+
+              if (status.status === "ready") {
+                documentIndexReady = true;
+                uploadProgress.hidden = true;
+                uploadButton.textContent = "Text extracted";
+                setStatus(uploadStatus, "Text extracted and ready.");
+                updateControls();
+                return;
+              }
+              if (status.status === "failed") {
+                uploadProgress.hidden = true;
+                uploadButton.textContent = "Index failed";
+                setStatus(uploadStatus, status.message, true);
+                updateControls();
+                return;
+              }
+            } catch (error) {
+              if (error.name === "AbortError") {
+                return;
+              }
+              progressLabel.textContent = "Waiting for the document index…";
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 500));
+          }
+        }
+
+        void poll();
       }
 
       function activateMode(mode) {
@@ -933,6 +998,7 @@
           preview.append(document.createTextNode(sourceText.slice(cursor, range.start)));
           const highlighted = document.createElement("mark");
           highlighted.className = "source-highlight";
+          highlighted.dataset.sourceStart = String(range.start);
           highlighted.textContent = sourceText.slice(range.start, range.end);
           preview.append(highlighted);
           cursor = range.end;
@@ -942,6 +1008,39 @@
 
       function highlightEvidence(evidence) {
         renderSource(evidenceRanges(evidence));
+      }
+
+      function scrollToSupportingEvidence(evidence) {
+        if (!evidence.length) {
+          return;
+        }
+        const [range] = evidenceRanges([evidence[0]]);
+        if (!range) {
+          return;
+        }
+        const mark = [...preview.querySelectorAll(".source-highlight")].find(
+          (item) => {
+            const start = Number(item.dataset.sourceStart);
+            return (
+              start <= range.start &&
+              start + item.textContent.length > range.start
+            );
+          },
+        );
+        if (!mark) {
+          return;
+        }
+
+        const previewBounds = preview.getBoundingClientRect();
+        const markBounds = mark.getBoundingClientRect();
+        preview.scrollTo({
+          top:
+            preview.scrollTop +
+            markBounds.top -
+            previewBounds.top -
+            (preview.clientHeight - markBounds.height) / 2,
+          behavior: "smooth",
+        });
       }
 
       function restoreEvidenceHighlight() {
@@ -981,6 +1080,7 @@
           selectedEvidence = evidence;
           element.setAttribute("aria-pressed", "true");
           highlightEvidence(evidence);
+          scrollToSupportingEvidence(evidence);
         });
         element.addEventListener("keydown", (event) => {
           if (event.key === "Enter" || event.key === " ") {
@@ -1072,23 +1172,6 @@
           score.textContent = `MiniCheck support score: ${item.support_score.toFixed(3)}`;
 
           card.append(verdict, sentence, score);
-          if (item.number_check?.enabled) {
-            const numberCheck = document.createElement("p");
-            numberCheck.className = "result-detail";
-            if (item.number_check.passed === null) {
-              numberCheck.textContent = "Number check: skipped because no evidence was retrieved.";
-            } else if (item.number_check.missing_numbers.length) {
-              numberCheck.textContent =
-                `Number check: ${item.number_check.enforced ? "unsupported" : "review"} — value(s) not found in evidence: ` +
-                `${item.number_check.missing_numbers.join(", ")}.`;
-            } else if (item.number_check.checked_numbers.length) {
-              numberCheck.textContent =
-                `Number check: all ${item.number_check.checked_numbers.length} numeric value(s) found in evidence.`;
-            } else {
-              numberCheck.textContent = "Number check: no numeric values in this sentence.";
-            }
-            card.append(numberCheck);
-          }
           if (item.reason) {
             const reason = document.createElement("p");
             reason.className = "result-detail";
@@ -1104,9 +1187,14 @@
       }
 
       fileInput.addEventListener("change", () => {
+        if (indexStatusController) {
+          indexStatusController.abort();
+          indexStatusController = null;
+        }
         clearSelectedEvidence();
         extractedDocument = null;
         uploadedCurrentFile = false;
+        documentIndexReady = false;
         questionInput.value = "";
         answerInput.value = "";
         uploadProgress.hidden = true;
@@ -1157,8 +1245,11 @@
 
         uploading = true;
         uploadProgress.hidden = false;
-        uploadButton.textContent = "Preparing document…";
-        setStatus(uploadStatus, "Uploading, extracting text, and preparing its index…");
+        uploadProgress.dataset.stage = "uploading";
+        uploadProgress.querySelector(".progress-label").textContent =
+          "Uploading and extracting document text…";
+        uploadButton.textContent = "Extracting text…";
+        setStatus(uploadStatus, "Uploading and extracting text…");
         updateControls();
 
         const formData = new FormData();
@@ -1175,6 +1266,7 @@
 
           extractedDocument = data;
           uploadedCurrentFile = true;
+          documentIndexReady = false;
           filename.textContent = data.filename;
           const pages = data.page_count === null ? "" : ` · ${data.page_count} pages`;
           fileStats.textContent =
@@ -1184,17 +1276,25 @@
           renderSource();
           sourceContent.hidden = false;
           sourceEmpty.hidden = true;
-          setStatus(uploadStatus, "Text extracted and indexed. Choose a workflow to continue.");
+          uploadProgress.hidden = false;
+          uploadProgress.dataset.stage = "indexing";
+          uploadProgress.querySelector(".progress-label").textContent =
+            "Preparing the search index…";
+          setStatus(uploadStatus, "Text extracted. Preparing the search index in the background…");
           askOutput.hidden = true;
           checkOutput.hidden = true;
+          watchDocumentIndex(data.document_id);
         } catch (error) {
           extractedDocument = null;
+          documentIndexReady = false;
           setStatus(uploadStatus, error.message, true);
         } finally {
           uploading = false;
-          uploadProgress.hidden = true;
+          if (!extractedDocument) {
+            uploadProgress.hidden = true;
+          }
           uploadButton.textContent = uploadedCurrentFile
-            ? "Text extracted"
+            ? documentIndexReady ? "Text extracted" : "Preparing index…"
             : "Upload and extract text";
           updateControls();
         }

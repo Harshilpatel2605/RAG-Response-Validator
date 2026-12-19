@@ -13,7 +13,6 @@ from .retrieve import (
     load_embedding_model,
 )
 from .signals.minicheck_signal import MiniCheckScorer, load_minicheck, score_support
-from .signals.numbers import extract_numeric_tokens, find_missing_numbers
 from .split import split_sentences
 
 logger = logging.getLogger("uvicorn.error")
@@ -94,12 +93,6 @@ class ResponseValidator:
 
         retrieval = self.config["retrieval"]
         minicheck_config = self.config["models"]["minicheck"]
-        number_check_enabled = bool(
-            self.config.get("decision", {}).get("number_check_enabled", False)
-        )
-        number_check_enforce = bool(
-            self.config.get("decision", {}).get("number_check_enforce", False)
-        )
         mode = retrieval["mode"]
         similarity_threshold = float(retrieval["similarity_threshold"])
         if retriever is None:
@@ -114,9 +107,15 @@ class ResponseValidator:
         retrieval_started_at = perf_counter()
         logger.info("[rrv] Retrieving evidence for %d sentence(s).", len(sentences))
 
-        retrieved_by_sentence = retriever.search_many(
-            [sentence.text for sentence in sentences]
-        )
+        validation_top_k = int(retrieval.get("validation_top_k", retrieval["top_k"]))
+        if validation_top_k < 1:
+            raise ValueError("retrieval.validation_top_k must be at least 1.")
+        retrieved_by_sentence = [
+            results[:validation_top_k]
+            for results in retriever.search_many(
+                [sentence.text for sentence in sentences]
+            )
+        ]
         docs_to_score = []
         claims_to_score = []
         score_positions = []
@@ -167,27 +166,8 @@ class ResponseValidator:
             sentences, support_scores, retrieved_by_sentence
         ):
             is_supported = bool(retrieved) and support_score >= support_threshold
-            checked_numbers = []
-            missing_numbers = []
-            number_check_passed = None
-            if number_check_enabled and retrieved:
-                checked_numbers = extract_numeric_tokens(sentence.text)
-                evidence_texts = [result.text for result in retrieved]
-                missing_numbers = find_missing_numbers(
-                    sentence.text,
-                    evidence_texts,
-                )
-                number_check_passed = not missing_numbers
-                if missing_numbers and number_check_enforce:
-                    is_supported = False
-
             if not retrieved:
                 reason = "No evidence chunk met the BGE similarity threshold."
-            elif missing_numbers and number_check_enforce:
-                reason = (
-                    "One or more numbers in the sentence were not found in "
-                    "the retrieved evidence."
-                )
             elif not is_supported:
                 reason = "MiniCheck support score is below the configured threshold."
             else:
@@ -199,13 +179,6 @@ class ResponseValidator:
                     "verdict": "supported" if is_supported else "unsupported",
                     "support_score": support_score,
                     "reason": reason,
-                    "number_check": {
-                        "enabled": number_check_enabled,
-                        "enforced": number_check_enforce,
-                        "passed": number_check_passed,
-                        "checked_numbers": checked_numbers,
-                        "missing_numbers": missing_numbers,
-                    },
                     "evidence": self._serialize_evidence(
                         sorted(retrieved, key=lambda result: result.index)
                     ),

@@ -1,7 +1,12 @@
+import asyncio
 import logging
 import uuid
+from io import BytesIO
 
 import pytest
+from fastapi import BackgroundTasks
+from starlette.requests import Request
+from starlette.datastructures import UploadFile
 from fastapi.testclient import TestClient
 
 from src.rrv import api
@@ -13,17 +18,22 @@ client = TestClient(app)
 
 
 class FakeUploadValidator:
+    def __init__(self):
+        self.indexed_documents = []
+
     def create_retriever(self, document):
+        self.indexed_documents.append(document)
         return ChunkRetriever([document], mode="bm25")
 
 
 @pytest.fixture(autouse=True)
 def isolate_upload_cache():
     previous_validator = app.state.response_validator
-    app.state.response_validator = FakeUploadValidator()
+    validator = FakeUploadValidator()
+    app.state.response_validator = validator
     with app.state.document_cache_lock:
         app.state.document_cache.clear()
-    yield
+    yield validator
     app.state.response_validator = previous_validator
     with app.state.document_cache_lock:
         app.state.document_cache.clear()
@@ -52,6 +62,10 @@ def test_home_serves_upload_page():
     assert 'id="ask-progress"' in response.text
     assert 'id="check-progress"' in response.text
     assert 'role="progressbar"' in response.text
+    assert (
+        '.progress-indicator[data-stage="indexing"] .progress-track'
+        in response.text
+    )
     assert 'class="progress-label">Preparing request…</p>' in response.text
     assert "Click a sentence to pin its supporting text." in response.text
 
@@ -117,6 +131,46 @@ def test_upload_plain_text_extracts_utf8_content(caplog):
     assert cached.retriever.chunks == ("First line.\nSecond line.",)
     assert "[rrv] Document extracted: chars=24 words=4" in caplog.text
     assert "First line." not in caplog.text
+
+
+def test_upload_returns_extracted_text_before_background_indexing(
+    monkeypatch, isolate_upload_cache
+):
+    monkeypatch.setattr(
+        api,
+        "extract_document_text",
+        lambda filename, content: ("Extracted source text.", None),
+    )
+    request = Request({"type": "http", "app": app})
+    upload = UploadFile(
+        file=BytesIO(b"raw source"),
+        filename="notes.txt",
+    )
+    background_tasks = BackgroundTasks()
+
+    response = asyncio.run(
+        api.upload_document(request, background_tasks, upload)
+    )
+    cached = api._get_cached_document(app, response.document_id)
+
+    assert response.text == "Extracted source text."
+    assert cached is not None
+    assert cached.status == "indexing"
+    assert isolate_upload_cache.indexed_documents == []
+    assert len(background_tasks.tasks) == 1
+    status = client.get(f"/api/documents/{response.document_id}/status")
+    assert status.json() == {
+        "status": "indexing",
+        "message": "Text extracted. Preparing the search index…",
+    }
+
+    asyncio.run(background_tasks())
+
+    assert cached.status == "ready"
+    assert isolate_upload_cache.indexed_documents == ["Extracted source text."]
+    assert client.get(
+        f"/api/documents/{response.document_id}/status"
+    ).json()["status"] == "ready"
 
 
 def test_upload_pdf_extracts_text_and_page_count():

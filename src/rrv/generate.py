@@ -62,11 +62,17 @@ class GeminiAnswerGenerator:
             f"[{index}] {text}" for index, text in enumerate(evidence, start=1)
         )
         prompt = (
-            "Give a concise, complete answer. Finish every thought and never "
-            "stop mid-sentence. Use plain text without Markdown formatting. "
-            "Answer the question using only the supplied document evidence. "
-            "If the evidence does not contain the answer, say so plainly. "
-            "Do not add unsupported facts.\n\n"
+            "Give a concise, complete answer in plain text. Answer using only "
+            "the supplied document evidence. Make each sentence one independently "
+            "verifiable claim; do not combine unrelated claims from different "
+            "sections into one sentence. Preserve the source's meaning, scope, "
+            "qualifiers, degree of certainty, and responsible actor. Preserve "
+            "normative wording such as shall, should, and may; do not turn notes "
+            "or examples into requirements. If the evidence does not establish "
+            "a requested detail, say so instead of guessing. The evidence may "
+            "cover only part of the document, so do not imply this is a complete "
+            "document summary unless it is supported by the supplied passages. "
+            "Finish every thought and do not stop mid-sentence.\n\n"
             f"Question:\n{question.strip()}\n\n"
             f"Document evidence:\n{passages}"
         )
