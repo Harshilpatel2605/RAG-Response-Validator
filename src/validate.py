@@ -10,7 +10,9 @@ from .retrieve import (
     ChunkRetriever,
     RetrievedChunk,
     TextEmbedder,
+    TextReranker,
     load_embedding_model,
+    load_reranker_model,
 )
 from .signals.minicheck_signal import MiniCheckScorer, load_minicheck, score_support
 from .split import split_sentences
@@ -25,10 +27,12 @@ class ResponseValidator:
         config: dict[str, Any],
         embedder: TextEmbedder | None,
         minicheck: MiniCheckScorer,
+        reranker: TextReranker | None = None,
     ) -> None:
         self.config = config
         self.embedder = embedder
         self.minicheck = minicheck
+        self.reranker = reranker
 
     def create_retriever(self, document: str) -> ChunkRetriever:
         if not isinstance(document, str) or not document.strip():
@@ -61,6 +65,11 @@ class ResponseValidator:
             chunk_offsets=[(chunk.start, chunk.end) for chunk in chunk_spans],
             similarity_threshold=(
                 similarity_threshold if mode in {"semantic", "hybrid"} else None
+            ),
+            reranker=self.reranker,
+            candidate_k=max(
+                int(retrieval["top_k"]),
+                int(retrieval.get("candidate_k", retrieval["top_k"])),
             ),
         )
 
@@ -245,6 +254,20 @@ def load_response_validator(
             perf_counter() - embedding_started_at,
         )
 
+    reranker = None
+    reranker_config = retrieval.get("reranker") or {}
+    if reranker_config.get("enabled"):
+        logger.info(
+            "[rrv] Loading reranker model: %s.",
+            reranker_config["model"],
+        )
+        reranker_started_at = perf_counter()
+        reranker = load_reranker_model(reranker_config["model"])
+        logger.info(
+            "[rrv] Reranker model ready in %.2fs.",
+            perf_counter() - reranker_started_at,
+        )
+
     minicheck_config = config["models"]["minicheck"]
     cache_dir = Path(minicheck_config["cache_dir"])
     if not cache_dir.is_absolute():
@@ -263,4 +286,4 @@ def load_response_validator(
         "[rrv] Validation models ready in %.2fs.",
         perf_counter() - started_at,
     )
-    return ResponseValidator(config, embedder, minicheck)
+    return ResponseValidator(config, embedder, minicheck, reranker=reranker)

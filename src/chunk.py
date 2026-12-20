@@ -56,11 +56,13 @@ def chunk_text_with_offsets(
     def flush_current() -> None:
         nonlocal current_sentences, current_word_count
         if current_sentences:
+            start = current_sentences[0].start
+            end = current_sentences[-1].end
             chunks.append(
                 TextChunk(
-                    text=" ".join(sentence.text for sentence in current_sentences),
-                    start=current_sentences[0].start,
-                    end=current_sentences[-1].end,
+                    text=" ".join(text[start:end].split()),
+                    start=start,
+                    end=end,
                 )
             )
             current_sentences = []

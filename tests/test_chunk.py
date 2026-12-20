@@ -75,3 +75,13 @@ def test_chunk_offsets_track_sentence_overlap_and_word_windows():
         == " ".join(chunk.text.split())
         for chunk in word_chunks
     )
+
+
+def test_chunk_offsets_preserve_omitted_fragments_inside_chunk_span():
+    text = "Paper title, 2024. Next author starts here."
+
+    chunks = chunk_text_with_offsets(text, target_words=20, overlap_words=0)
+
+    assert len(chunks) == 1
+    assert " ".join(text[chunks[0].start : chunks[0].end].split()) == chunks[0].text
+    assert "2024." in chunks[0].text

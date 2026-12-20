@@ -21,6 +21,15 @@ class TextEmbedder(Protocol):
     ) -> Any: ...
 
 
+class TextReranker(Protocol):
+    def predict(
+        self,
+        sentences: list[tuple[str, str]],
+        *,
+        show_progress_bar: bool = False,
+    ) -> Any: ...
+
+
 @dataclass(frozen=True)
 class RetrievedChunk:
     index: int
@@ -44,6 +53,18 @@ def load_embedding_model(
     )
 
 
+def load_reranker_model(
+    model_name: str, device: str | None = None
+) -> TextReranker:
+    from sentence_transformers import CrossEncoder
+
+    return CrossEncoder(
+        model_name,
+        device=device,
+        local_files_only=True,
+    )
+
+
 def _tokenize(text: str) -> list[str]:
     return _TOKEN_PATTERN.findall(text.casefold())
 
@@ -59,11 +80,15 @@ class ChunkRetriever:
         chunk_embeddings: np.ndarray | None = None,
         similarity_threshold: float | None = None,
         chunk_offsets: list[tuple[int, int]] | None = None,
+        reranker: TextReranker | None = None,
+        candidate_k: int | None = None,
     ) -> None:
         if mode not in {"bm25", "semantic", "hybrid"}:
             raise ValueError(f"Unsupported retrieval mode: {mode!r}.")
         if top_k < 1:
             raise ValueError("top_k must be at least 1.")
+        if candidate_k is not None and candidate_k < top_k:
+            raise ValueError("candidate_k must be at least top_k.")
         if rrf_k < 1:
             raise ValueError("rrf_k must be at least 1.")
         if similarity_threshold is not None and not 0 <= similarity_threshold <= 1:
@@ -88,6 +113,10 @@ class ChunkRetriever:
         self.similarity_threshold = similarity_threshold
         self.chunk_offsets = (
             tuple(chunk_offsets) if chunk_offsets is not None else None
+        )
+        self.reranker = reranker
+        self.candidate_k = (
+            candidate_k if (reranker is not None and candidate_k is not None) else top_k
         )
 
         self._tokenized_chunks = [_tokenize(chunk) for chunk in self.chunks]
@@ -200,7 +229,61 @@ class ChunkRetriever:
                     else None,
                 )
             )
+        if self.reranker is not None:
+            return self._rerank_results(queries, results)
         return results
+
+    def _rerank_results(
+        self,
+        queries: list[str],
+        stage1_results: list[tuple[list[RetrievedChunk], float | None]],
+    ) -> list[tuple[list[RetrievedChunk], float | None]]:
+        if self.reranker is None:
+            return stage1_results
+
+        pairs = [
+            (query, candidate.text)
+            for query, (candidates, _) in zip(queries, stage1_results)
+            for candidate in candidates
+        ]
+        if not pairs:
+            return stage1_results
+
+        scores = np.asarray(
+            self.reranker.predict(pairs, show_progress_bar=False),
+            dtype=np.float32,
+        )
+        if scores.ndim != 1 or len(scores) != len(pairs) or not np.isfinite(scores).all():
+            raise ValueError("Reranker returned invalid scores.")
+
+        reranked = []
+        offset = 0
+        for candidates, max_semantic_similarity in stage1_results:
+            count = len(candidates)
+            if not count:
+                reranked.append(([], max_semantic_similarity))
+                continue
+            chunk_scores = scores[offset : offset + count]
+            offset += count
+            order = sorted(range(count), key=lambda i: (-chunk_scores[i], i))
+            reranked.append(
+                (
+                    [
+                        RetrievedChunk(
+                            index=candidates[i].index,
+                            text=candidates[i].text,
+                            score=float(chunk_scores[i]),
+                            semantic_similarity=candidates[i].semantic_similarity,
+                            bm25_score=candidates[i].bm25_score,
+                            start=candidates[i].start,
+                            end=candidates[i].end,
+                        )
+                        for i in order[: self.top_k]
+                    ],
+                    max_semantic_similarity,
+                )
+            )
+        return reranked
 
     def _rank_query(
         self,
@@ -252,7 +335,7 @@ class ChunkRetriever:
                 ]
 
         results = []
-        for index in ranked_indices[: self.top_k]:
+        for index in ranked_indices[: self.candidate_k]:
             start, end = (
                 self.chunk_offsets[index]
                 if self.chunk_offsets is not None

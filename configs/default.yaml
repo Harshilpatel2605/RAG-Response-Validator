@@ -11,9 +11,13 @@ retrieval:
   mode: hybrid           # bm25 | semantic | hybrid
   top_k: 3               # passages retrieved for the user's question
   validation_top_k: 3    # evidence chunks retrieved for each answer sentence
+  candidate_k: 12        # stage-1 candidate pool before reranking
   rrf_k: 60              # reciprocal rank fusion constant
   embedding_model: BAAI/bge-small-en-v1.5
   similarity_threshold: null  # disabled; dev sweep showed no BGE cutoff beats disabling it
+  reranker:
+    enabled: true
+    model: cross-encoder/ms-marco-MiniLM-L-6-v2  # or BAAI/bge-reranker-base
 
 models:
   minicheck:

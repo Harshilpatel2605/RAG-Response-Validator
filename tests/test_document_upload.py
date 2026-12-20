@@ -44,22 +44,20 @@ def test_home_serves_upload_page():
 
     assert response.status_code == 200
     assert '<span class="brand-name">RAG Response Validator</span>' in response.text
-    assert "Make every Response Traceable." in response.text
-    assert "Generate or review" in response.text
+    assert "Source document" in response.text
+    assert "Ask or validate" in response.text
     assert (
         "Your question and retrieved passages are sent to Google for Gemini; "
         "validation runs locally."
     ) in response.text
     assert "Generate answer" in response.text
     assert "Statement review" in response.text
-    assert "Passages used to generate this answer" in response.text
+    assert "Passages retrieved for this question" in response.text
     assert 'id="ask-verdicts"' in response.text
     assert ">Validate an answer</button>" in response.text
     assert "Validate answer" in response.text
     assert "Document workspace" not in response.text
     assert ">RRV<" not in response.text
-    assert 'class="step-index" aria-hidden="true">01</span>' in response.text
-    assert 'class="step-index" aria-hidden="true">02</span>' in response.text
     assert 'id="ask-tab"' in response.text
     assert 'id="check-tab"' in response.text
     assert 'id="source-match-nav"' in response.text
@@ -77,7 +75,7 @@ def test_home_serves_upload_page():
     ) == 3
     assert "role=\"progressbar\"" not in response.text
     assert 'class="progress-label">Preparing request…</p>' in response.text
-    assert "Click a sentence to pin its supporting text." in response.text
+    assert "Hover to highlight · Click to pin" in response.text
 
 
 def make_text_pdf(text: str) -> bytes:

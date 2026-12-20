@@ -16,7 +16,7 @@ from src.metrics import (
     find_best_unsupported_threshold,
     unsupported_metrics_at_threshold,
 )
-from src.retrieve import ChunkRetriever, load_embedding_model
+from src.retrieve import ChunkRetriever, load_embedding_model, load_reranker_model
 from src.signals.minicheck_signal import load_minicheck, score_support
 
 
@@ -146,6 +146,22 @@ def run_dev(
             embeddings_by_id[evidence_id] = flat_embeddings[offset : offset + count]
             offset += count
 
+    reranker_config = retrieval_config.get("reranker") or {}
+    reranker_enabled = bool(reranker_config.get("enabled"))
+    reranker_model_name = (
+        str(reranker_config["model"]) if reranker_enabled else None
+    )
+    reranker = (
+        load_reranker_model(reranker_model_name, device=embedding_device)
+        if reranker_enabled and reranker_model_name is not None
+        else None
+    )
+    candidate_k = (
+        max(top_k, int(retrieval_config.get("candidate_k", top_k)))
+        if reranker is not None
+        else top_k
+    )
+
     retrievers = {}
     for evidence_id in evidence_ids:
         retrievers[evidence_id] = ChunkRetriever(
@@ -160,6 +176,8 @@ def run_dev(
                 if retrieval_mode in {"semantic", "hybrid"}
                 else None
             ),
+            reranker=reranker,
+            candidate_k=candidate_k,
         )
 
     retrieved_by_example = []
@@ -237,7 +255,9 @@ def run_dev(
         "method": "MiniCheck on top-k retrieved evidence chunks",
         "retrieval_mode": retrieval_mode,
         "top_k": top_k,
+        "candidate_k": candidate_k,
         "rrf_k": rrf_k,
+        "reranker_model": reranker_model_name,
         "embedding_model": (
             retrieval_config["embedding_model"]
             if retrieval_mode in {"semantic", "hybrid"}
@@ -307,6 +327,11 @@ def main() -> None:
         help="Return top-k evidence without applying the BGE similarity threshold.",
     )
     parser.add_argument(
+        "--disable-reranker",
+        action="store_true",
+        help="Disable the configured Stage-2 cross-encoder reranker on dev.",
+    )
+    parser.add_argument(
         "--embedding-device",
         help="Device for BGE, e.g. cuda or cpu. Defaults to SentenceTransformers auto.",
     )
@@ -319,10 +344,12 @@ def main() -> None:
     if args.split == "test" and args.max_examples is not None:
         parser.error("--max-examples is only available for dev.")
     if args.split == "test" and (
-        args.similarity_threshold is not None or args.disable_similarity_threshold
+        args.similarity_threshold is not None
+        or args.disable_similarity_threshold
+        or args.disable_reranker
     ):
         parser.error(
-            "Do not override the BGE similarity threshold during held-out test evaluation."
+            "Do not override retrieval thresholds or reranking during held-out test evaluation."
         )
 
     with (ROOT / "configs" / "default.yaml").open(encoding="utf-8") as file:
@@ -332,6 +359,9 @@ def main() -> None:
         config["retrieval"]["mode"] = args.retrieval_mode
     if args.top_k is not None:
         config["retrieval"]["top_k"] = args.top_k
+    if args.disable_reranker and isinstance(config["retrieval"].get("reranker"), dict):
+        config["retrieval"]["reranker"] = dict(config["retrieval"]["reranker"])
+        config["retrieval"]["reranker"]["enabled"] = False
     if args.disable_similarity_threshold or args.similarity_threshold is not None:
         threshold = (
             None

@@ -196,3 +196,47 @@ def test_retriever_rejects_invalid_modes_and_empty_inputs():
         ChunkRetriever([], mode="bm25")
     with pytest.raises(ValueError, match="non-empty string"):
         ChunkRetriever(["evidence"], mode="bm25").search(" ")
+
+
+class FakeReranker:
+    def __init__(self, score_by_text):
+        self.score_by_text = score_by_text
+        self.calls = []
+
+    def predict(self, pairs, *, show_progress_bar=False):
+        self.calls.append(pairs)
+        return [self.score_by_text[text] for _, text in pairs]
+
+
+def test_reranker_reorders_candidate_pool_and_returns_top_k():
+    chunks = [
+        "Authors: Alice, Bob, Carol.",
+        "General paper overview and abstract.",
+        "References: unrelated author list.",
+    ]
+    reranker = FakeReranker(
+        {
+            chunks[0]: 9.5,
+            chunks[1]: 2.0,
+            chunks[2]: -1.0,
+        }
+    )
+    retriever = ChunkRetriever(
+        chunks,
+        mode="bm25",
+        top_k=2,
+        candidate_k=3,
+        reranker=reranker,
+    )
+
+    results = retriever.search("paper overview")
+
+    assert [result.index for result in results] == [0, 1]
+    assert [result.score for result in results] == [9.5, 2.0]
+    assert len(reranker.calls) == 1
+    assert len(reranker.calls[0]) == 3
+
+
+def test_retriever_rejects_candidate_k_smaller_than_top_k():
+    with pytest.raises(ValueError, match="candidate_k must be at least top_k"):
+        ChunkRetriever(["a", "b", "c"], mode="bm25", top_k=3, candidate_k=2)
