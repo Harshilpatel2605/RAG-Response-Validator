@@ -85,3 +85,22 @@ def test_chunk_offsets_preserve_omitted_fragments_inside_chunk_span():
     assert len(chunks) == 1
     assert " ".join(text[chunks[0].start : chunks[0].end].split()) == chunks[0].text
     assert "2024." in chunks[0].text
+
+
+def test_chunk_offsets_break_at_blank_lines_not_single_newlines():
+    text = (
+        "End of essay one.\nStill essay one line.\n"
+        " \n"
+        "ESSAY #2 - Start of essay two."
+    )
+
+    chunks = chunk_text_with_offsets(text, target_words=150, overlap_words=40)
+
+    assert [chunk.text for chunk in chunks] == [
+        "End of essay one. Still essay one line.",
+        "ESSAY #2 - Start of essay two.",
+    ]
+    assert all(
+        " ".join(text[chunk.start : chunk.end].split()) == chunk.text
+        for chunk in chunks
+    )

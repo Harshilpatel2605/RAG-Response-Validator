@@ -114,11 +114,16 @@
         overflow: hidden;
       }
 
+      .source-panel.panel {
+        padding: 20px 24px;
+      }
+
       #source-content {
         display: flex;
         flex-direction: column;
         flex: 1 1 auto;
         min-height: 0;
+        overflow: hidden;
       }
 
       .panel {
@@ -463,7 +468,7 @@
 
       .source-text {
         flex: 1 1 auto;
-        min-height: 220px;
+        min-height: 120px;
         overflow: auto;
         padding: 14px 16px;
         border: 1px solid var(--line);
@@ -770,6 +775,7 @@
       }
 
       .evidence-toggle summary:focus-visible {
+        border-radius: 4px;
         outline: 2px solid #4b5563;
         outline-offset: 2px;
       }
@@ -780,6 +786,14 @@
         border: 1px solid var(--line);
         border-radius: 6px;
         background: var(--surface-subtle);
+      }
+
+      .evidence-toggle > div > .evidence-card:first-child {
+        margin-top: 0;
+      }
+
+      .evidence-toggle[open] > div {
+        margin-top: 10px;
       }
 
       .evidence-label {
@@ -799,14 +813,36 @@
       }
 
       #question-evidence-section {
-        flex: 0 0 auto;
+        display: flex;
+        flex-direction: column;
+        flex: 0 1 auto;
+        min-height: 0;
         margin-top: 14px;
         padding-top: 12px;
         border-top: 1px solid #f3f4f6;
       }
 
+      #question-evidence {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      #question-evidence .evidence-toggle {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      #question-evidence .evidence-toggle summary {
+        flex: 0 0 auto;
+      }
+
       #question-evidence .evidence-toggle[open] > div {
-        max-height: 180px;
+        flex: 0 1 auto;
+        min-height: 0;
+        max-height: 220px;
+        margin-top: 10px;
         overflow-y: auto;
         padding-right: 4px;
         scrollbar-width: thin;
@@ -834,7 +870,9 @@
         .workspace {
           grid-template-columns: 1fr;
         }
+      }
 
+      @media (max-width: 920px), (max-height: 620px) {
         .source-panel {
           display: block;
           position: static;
@@ -844,9 +882,11 @@
 
         #source-content {
           display: block;
+          overflow: visible;
         }
 
         .source-text {
+          min-height: 240px;
           max-height: 60vh;
         }
       }

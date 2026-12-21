@@ -33,20 +33,32 @@ def _word_windows(
     return chunks
 
 
-def chunk_text_with_offsets(
-    text: str, target_words: int = 200, overlap_words: int = 40
+_PARAGRAPH_BREAK = re.compile(r"\r?\n[ \t]*\r?\n+")
+
+
+def _chunk_paragraph_with_offsets(
+    text: str,
+    para_start: int,
+    para_end: int,
+    target_words: int,
+    overlap_words: int,
 ) -> list[TextChunk]:
-    if target_words < 1:
-        raise ValueError("target_words must be at least 1.")
-    if overlap_words < 0 or overlap_words >= target_words:
-        raise ValueError("overlap_words must be between 0 and target_words - 1.")
-    if not text.strip():
+    para_text = text[para_start:para_end]
+    if not para_text.strip():
         return []
 
-    sentences = split_sentences(text)
+    sentences = [
+        Sentence(
+            text=sentence.text,
+            start=para_start + sentence.start,
+            end=para_start + sentence.end,
+        )
+        for sentence in split_sentences(para_text)
+    ]
     if not sentences:
-        stripped = text.strip()
-        start = len(text) - len(text.lstrip())
+        leading = len(para_text) - len(para_text.lstrip())
+        stripped = para_text.strip()
+        start = para_start + leading
         return [TextChunk(stripped, start, start + len(stripped))]
 
     chunks = []
@@ -97,6 +109,41 @@ def chunk_text_with_offsets(
         current_word_count += len(words)
 
     flush_current()
+    return chunks
+
+
+def chunk_text_with_offsets(
+    text: str, target_words: int = 200, overlap_words: int = 40
+) -> list[TextChunk]:
+    if target_words < 1:
+        raise ValueError("target_words must be at least 1.")
+    if overlap_words < 0 or overlap_words >= target_words:
+        raise ValueError("overlap_words must be between 0 and target_words - 1.")
+    if not text.strip():
+        return []
+
+    chunks: list[TextChunk] = []
+    cursor = 0
+    for separator in _PARAGRAPH_BREAK.finditer(text):
+        chunks.extend(
+            _chunk_paragraph_with_offsets(
+                text,
+                cursor,
+                separator.start(),
+                target_words,
+                overlap_words,
+            )
+        )
+        cursor = separator.end()
+    chunks.extend(
+        _chunk_paragraph_with_offsets(
+            text,
+            cursor,
+            len(text),
+            target_words,
+            overlap_words,
+        )
+    )
     return chunks
 
 
