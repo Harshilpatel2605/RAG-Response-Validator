@@ -1,0 +1,1891 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RAG Response Validator</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: #111827;
+        background: #f7f8fa;
+        --bg: #f7f8fa;
+        --surface: #ffffff;
+        --surface-subtle: #f9fafb;
+        --ink: #111827;
+        --ink-secondary: #374151;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --line-strong: #d1d5db;
+        --accent: #18181b;
+        --accent-hover: #27272a;
+        --supported: #166534;
+        --supported-dot: #16a34a;
+        --review: #9a3412;
+        --review-dot: #d97706;
+        --highlight: #fef08a;
+        --highlight-hover: #fef9c3;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 0 clamp(16px, 3vw, 32px) 48px;
+        background: var(--bg);
+      }
+
+      button, input, textarea {
+        font: inherit;
+      }
+
+      .app-shell {
+        width: min(1440px, 100%);
+        margin: 0 auto;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        height: 60px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .brand-lockup {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 28px;
+        height: 28px;
+        place-items: center;
+        border-radius: 6px;
+        color: #fff;
+        background: var(--ink);
+      }
+
+      .brand-mark svg {
+        width: 17px;
+        height: 17px;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.75;
+      }
+
+      .brand-name {
+        display: block;
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+
+      .header-note {
+        color: var(--muted);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(320px, 0.84fr) minmax(420px, 1.16fr);
+        gap: 20px;
+        align-items: start;
+      }
+
+      .source-panel {
+        position: sticky;
+        top: 20px;
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100vh - 40px);
+        overflow: hidden;
+      }
+
+      .source-panel.panel {
+        padding: 20px 24px;
+      }
+
+      #source-content {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .panel {
+        min-width: 0;
+        padding: 24px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+      }
+
+      .panel-heading {
+        margin-bottom: 18px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid #f3f4f6;
+      }
+
+      h2 {
+        margin: 0;
+        color: var(--ink);
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+
+      h3 {
+        margin: 0;
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .subheading, .helper-text {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .subheading {
+        margin: 3px 0 0;
+      }
+
+      .helper-text {
+        margin: 6px 0 0;
+        font-size: 12px;
+      }
+
+      .upload-box {
+        padding: 16px;
+        border: 1px dashed var(--line-strong);
+        border-radius: 8px;
+        background: var(--surface-subtle);
+      }
+
+      .file-label {
+        display: block;
+        margin-bottom: 8px;
+        color: var(--ink-secondary);
+        font-size: 12.5px;
+        font-weight: 500;
+      }
+
+      input[type="file"] {
+        display: block;
+        width: 100%;
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+
+      input[type="file"]::file-selector-button {
+        margin-right: 10px;
+        padding: 6px 10px;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        color: var(--ink);
+        background: #fff;
+        font: inherit;
+        font-weight: 500;
+        cursor: pointer;
+      }
+
+      .primary-button, .secondary-button, .mode-button {
+        border-radius: 6px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      }
+
+      .primary-button {
+        min-height: 38px;
+        padding: 8px 16px;
+        border: 1px solid var(--accent);
+        color: #fff;
+        background: var(--accent);
+        font-size: 13px;
+      }
+
+      .primary-button:hover:not(:disabled) {
+        border-color: var(--accent-hover);
+        background: var(--accent-hover);
+      }
+
+      .secondary-button {
+        min-height: 34px;
+        padding: 6px 12px;
+        border: 1px solid var(--line-strong);
+        color: var(--ink-secondary);
+        background: #fff;
+        font-size: 12.5px;
+      }
+
+      .secondary-button:hover:not(:disabled) {
+        border-color: #9ca3af;
+        background: var(--surface-subtle);
+      }
+
+      .primary-button:disabled, .secondary-button:disabled {
+        border-color: var(--line);
+        color: #9ca3af;
+        background: #f3f4f6;
+        cursor: not-allowed;
+      }
+
+      .upload-box .primary-button {
+        width: 100%;
+        margin-top: 12px;
+      }
+
+      #upload-status, #ask-status, #check-status {
+        min-height: 20px;
+        margin: 12px 0 0;
+        color: var(--muted);
+        font-size: 12.5px;
+        line-height: 1.5;
+      }
+
+      .progress-indicator {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+      }
+
+      .progress-spinner {
+        box-sizing: border-box;
+        width: 13px;
+        height: 13px;
+        flex: 0 0 13px;
+        border: 2px solid #e5e7eb;
+        border-top-color: var(--ink);
+        border-radius: 50%;
+        animation: progress-spin 800ms linear infinite;
+      }
+
+      .progress-label {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+
+      #upload-status:empty {
+        display: none;
+      }
+
+      #upload-progress {
+        min-height: 20px;
+        margin-top: 12px;
+      }
+
+      #upload-progress .progress-label {
+        font-size: 12.5px;
+        line-height: 1.5;
+      }
+
+      @keyframes progress-spin {
+        to { transform: rotate(360deg); }
+      }
+
+      .progress-indicator[hidden] {
+        display: none;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .progress-spinner {
+          animation: none;
+          border-color: var(--ink);
+          opacity: 0.45;
+        }
+      }
+
+      [data-error="true"] {
+        color: #b91c1c !important;
+      }
+
+      .source-empty {
+        display: grid;
+        min-height: 260px;
+        margin-top: 16px;
+        padding: 28px 20px;
+        place-items: center;
+        align-content: center;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: var(--muted);
+        background: var(--surface-subtle);
+        text-align: center;
+      }
+
+      .empty-icon {
+        display: grid;
+        width: 40px;
+        height: 40px;
+        margin-bottom: 12px;
+        place-items: center;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: var(--muted);
+        background: #fff;
+      }
+
+      .empty-icon svg {
+        width: 22px;
+        height: 22px;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.5;
+      }
+
+      .source-empty p {
+        max-width: 240px;
+        margin: 0 auto;
+        font-size: 12.5px;
+        line-height: 1.55;
+      }
+
+      .source-empty .empty-title {
+        margin-bottom: 4px;
+        color: var(--ink);
+        font-size: 13.5px;
+        font-weight: 500;
+      }
+
+      .source-empty .empty-note {
+        margin-top: 10px;
+        color: #9ca3af;
+        font-size: 11px;
+      }
+
+      .empty-note span {
+        margin: 0 4px;
+      }
+
+      .source-empty[hidden],
+      #source-content[hidden], #ask-panel[hidden], #check-panel[hidden],
+      #ask-output[hidden], #check-output[hidden] {
+        display: none;
+      }
+
+      .file-meta {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 14px 0 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #f3f4f6;
+      }
+
+      .file-meta-details {
+        min-width: 0;
+      }
+
+      .change-document-button {
+        flex: 0 0 auto;
+        min-height: 30px;
+        padding: 4px 10px;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+
+      .file-name {
+        margin: 0;
+        overflow-wrap: anywhere;
+        color: var(--ink);
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+
+      .file-stats {
+        margin: 3px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .field-label {
+        display: block;
+        margin: 14px 0 6px;
+        color: var(--ink-secondary);
+        font-size: 12.5px;
+        font-weight: 500;
+      }
+
+      textarea {
+        display: block;
+        width: 100%;
+        min-height: 124px;
+        resize: vertical;
+        padding: 11px 13px;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        outline: none;
+        color: var(--ink);
+        background: #fff;
+        font-size: 13.5px;
+        line-height: 1.6;
+      }
+
+      textarea:focus, input[type="file"]:focus-visible {
+        border-color: var(--ink);
+        box-shadow: 0 0 0 2px rgb(24 24 27 / 8%);
+      }
+
+      #question {
+        min-height: 88px;
+      }
+
+      .source-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 28px;
+        margin: 8px 0 8px;
+      }
+
+      .source-label-row .field-label {
+        margin: 0;
+      }
+
+      .source-text {
+        flex: 1 1 auto;
+        min-height: 120px;
+        overflow: auto;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        outline: none;
+        color: #374151;
+        background: var(--surface-subtle);
+        font-size: 13px;
+        line-height: 1.7;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        scrollbar-width: thin;
+        scrollbar-color: #d1d5db transparent;
+      }
+
+      .source-text::-webkit-scrollbar,
+      #question-evidence .evidence-toggle[open] > div::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+
+      .source-text::-webkit-scrollbar-thumb,
+      #question-evidence .evidence-toggle[open] > div::-webkit-scrollbar-thumb {
+        border: 2px solid transparent;
+        border-radius: 999px;
+        background: #d1d5db;
+        background-clip: content-box;
+      }
+
+      .source-text::-webkit-scrollbar-thumb:hover,
+      #question-evidence .evidence-toggle[open] > div::-webkit-scrollbar-thumb:hover {
+        background: #9ca3af;
+        background-clip: content-box;
+      }
+
+      .source-text:focus-visible {
+        border-color: #6b7280;
+        box-shadow: 0 0 0 2px rgb(107 114 128 / 12%);
+      }
+
+      .source-highlight {
+        border-radius: 2px;
+        color: #111827;
+        background: var(--highlight);
+        box-shadow: 0 0 0 1px var(--highlight);
+      }
+
+      .source-match-nav {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .source-match-nav[hidden] {
+        display: none;
+      }
+
+      .source-match-nav button {
+        min-height: 26px;
+        padding: 3px 9px;
+        border: 1px solid var(--line-strong);
+        border-radius: 5px;
+        color: var(--ink-secondary);
+        background: #fff;
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+
+      .source-match-nav button:hover:not(:disabled) {
+        background: var(--surface-subtle);
+      }
+
+      .source-match-nav button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+
+      #source-match-count {
+        min-width: 34px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .mode-switch {
+        display: inline-grid;
+        grid-template-columns: auto auto;
+        gap: 4px;
+        margin-bottom: 18px;
+        padding: 3px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: #f3f4f6;
+      }
+
+      .mode-button {
+        min-height: 32px;
+        padding: 5px 14px;
+        border: 1px solid transparent;
+        color: var(--muted);
+        background: transparent;
+        font-size: 12.5px;
+      }
+
+      .mode-button[aria-selected="true"] {
+        border-color: var(--line);
+        color: var(--ink);
+        background: #fff;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+      }
+
+      .mode-button:focus-visible, button:focus-visible {
+        outline: 2px solid #4b5563;
+        outline-offset: 2px;
+      }
+
+      .privacy-note {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 11.5px;
+        line-height: 1.5;
+      }
+
+      .privacy-note + .primary-button {
+        margin-top: 12px;
+      }
+
+      .answer-section {
+        margin-top: 22px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+      }
+
+      .section-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+
+      .section-hint, .review-summary {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .answer-text {
+        margin: 0;
+        color: var(--ink);
+        font-size: 14.5px;
+        line-height: 1.72;
+        white-space: pre-wrap;
+      }
+
+      .answer-sentence {
+        border-radius: 2px;
+        cursor: pointer;
+        transition: background-color 120ms ease;
+      }
+
+      .answer-sentence:hover,
+      .answer-sentence:focus-visible {
+        outline: none;
+        background: var(--highlight-hover);
+      }
+
+      .answer-sentence[aria-pressed="true"] {
+        outline: none;
+        background: var(--highlight);
+        box-shadow: 0 0 0 1px var(--highlight);
+      }
+
+      .review-section {
+        margin-top: 24px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+      }
+
+      .review-list {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        overflow: hidden;
+      }
+
+      .review-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 128px;
+        gap: 16px;
+        align-items: start;
+        padding: 13px 16px;
+        border-bottom: 1px solid var(--line);
+        transition: background-color 120ms ease;
+      }
+
+      .review-row:last-child {
+        border-bottom: none;
+      }
+
+      .review-row:hover {
+        background: var(--surface-subtle);
+      }
+
+      .review-row.is-selected {
+        background: #f3f4f6;
+        box-shadow: inset 2px 0 0 var(--ink);
+      }
+
+      .review-body {
+        min-width: 0;
+      }
+
+      .result-sentence {
+        margin: 0;
+        color: #1f2937;
+        font-size: 13.5px;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        cursor: pointer;
+      }
+
+      .result-sentence:focus-visible {
+        outline: 2px solid #4b5563;
+        outline-offset: 2px;
+        border-radius: 2px;
+      }
+
+      .result-detail {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .review-meta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+        padding-top: 1px;
+        text-align: right;
+        white-space: nowrap;
+      }
+
+      .verdict-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.3;
+      }
+
+      .verdict-dot {
+        width: 6px;
+        height: 6px;
+        flex: 0 0 6px;
+        border-radius: 50%;
+        background: #9ca3af;
+      }
+
+      .review-row[data-verdict="supported"] .verdict-status {
+        color: var(--supported);
+      }
+
+      .review-row[data-verdict="supported"] .verdict-dot {
+        background: var(--supported-dot);
+      }
+
+      .review-row[data-verdict="unsupported"] .verdict-status {
+        color: var(--review);
+      }
+
+      .review-row[data-verdict="unsupported"] .verdict-dot {
+        background: var(--review-dot);
+      }
+
+      .score-caption {
+        color: var(--muted);
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .evidence-toggle {
+        margin-top: 8px;
+        color: var(--ink-secondary);
+        font-size: 12px;
+      }
+
+      .evidence-toggle summary {
+        width: fit-content;
+        color: var(--muted);
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .evidence-toggle summary:hover {
+        color: var(--ink);
+      }
+
+      .evidence-toggle summary:focus-visible {
+        border-radius: 4px;
+        outline: 2px solid #4b5563;
+        outline-offset: 2px;
+      }
+
+      .evidence-card {
+        margin-top: 8px;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--surface-subtle);
+      }
+
+      .evidence-toggle > div > .evidence-card:first-child {
+        margin-top: 0;
+      }
+
+      .evidence-toggle[open] > div {
+        margin-top: 10px;
+      }
+
+      .evidence-label {
+        display: block;
+        margin-bottom: 4px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .evidence-text {
+        margin: 0;
+        color: #374151;
+        font-size: 12px;
+        line-height: 1.65;
+        white-space: pre-wrap;
+      }
+
+      #question-evidence-section {
+        display: flex;
+        flex-direction: column;
+        flex: 0 1 auto;
+        min-height: 0;
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid #f3f4f6;
+      }
+
+      #question-evidence {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      #question-evidence .evidence-toggle {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      #question-evidence .evidence-toggle summary {
+        flex: 0 0 auto;
+      }
+
+      #question-evidence .evidence-toggle[open] > div {
+        flex: 0 1 auto;
+        min-height: 0;
+        max-height: 220px;
+        margin-top: 10px;
+        overflow-y: auto;
+        padding-right: 4px;
+        scrollbar-width: thin;
+        scrollbar-color: #d1d5db transparent;
+      }
+
+      #question-evidence-section[hidden] {
+        display: none;
+      }
+
+      .evidence-heading {
+        margin: 0;
+        color: var(--ink-secondary);
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+
+      .evidence-subnote {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 11.5px;
+      }
+
+      @media (max-width: 920px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 920px), (max-height: 620px) {
+        .source-panel {
+          display: block;
+          position: static;
+          max-height: none;
+          overflow: visible;
+        }
+
+        #source-content {
+          display: block;
+          overflow: visible;
+        }
+
+        .source-text {
+          min-height: 240px;
+          max-height: 60vh;
+        }
+      }
+
+      @media (max-width: 600px) {
+        .review-row {
+          grid-template-columns: 1fr;
+          gap: 8px;
+        }
+
+        .review-meta {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+          width: 100%;
+          text-align: left;
+        }
+
+        .header-note {
+          display: none;
+        }
+      }
+
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M6.5 3.75h7l4 4v11.5a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-14.5a1 1 0 0 1 1-1Z" />
+              <path d="M13.25 3.9v4.2h4.1M8.5 12h6.75M8.5 15.25h4.25" />
+              <path d="m14.4 16.1 1.35 1.35 2.85-3.1" />
+            </svg>
+          </span>
+          <span class="brand-name">RAG Response Validator</span>
+        </div>
+        <span class="header-note">Local evidence verification</span>
+      </header>
+
+      <main class="workspace">
+        <section class="panel source-panel" aria-labelledby="source-heading">
+          <div class="panel-heading">
+            <h2 id="source-heading">Source document</h2>
+            <p class="subheading">Upload a PDF or UTF-8 text file.</p>
+          </div>
+
+          <form id="upload-form">
+            <div class="upload-box">
+              <label class="file-label" for="file">Choose a document</label>
+              <input
+                id="file"
+                name="file"
+                type="file"
+                accept=".pdf,.txt,application/pdf,text/plain"
+                required
+              >
+                <button id="upload-button" class="primary-button" type="submit" disabled>
+                  Upload document
+              </button>
+            </div>
+          </form>
+
+          <p id="upload-status" role="status" aria-live="polite">Choose a file to begin.</p>
+          <div id="upload-progress" class="progress-indicator" hidden role="status">
+            <span class="progress-spinner" aria-hidden="true"></span>
+            <p class="progress-label">Extracting document text…</p>
+          </div>
+
+          <div id="source-empty" class="source-empty">
+            <span class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none">
+                <path d="M14 7.5h14l8 8v24a2.5 2.5 0 0 1-2.5 2.5h-19a2.5 2.5 0 0 1-2.5-2.5V10a2.5 2.5 0 0 1 2.5-2.5Z" />
+                <path d="M27.5 8v9h8.5M18 25h12M18 31h12" />
+              </svg>
+            </span>
+            <p class="empty-title">Your source starts here</p>
+            <p>Upload a document to preview its text and find supporting passages.</p>
+            <p class="empty-note">PDF or TXT <span aria-hidden="true">·</span> Temporary index held in server memory</p>
+          </div>
+
+          <section id="source-content" hidden aria-label="Extracted source text">
+            <div class="file-meta">
+              <div class="file-meta-details">
+                <p id="filename" class="file-name"></p>
+                <p id="file-stats" class="file-stats"></p>
+              </div>
+              <button
+                id="change-document-button"
+                class="secondary-button change-document-button"
+                type="button"
+                hidden
+              >Change document</button>
+            </div>
+            <div class="source-label-row">
+              <p id="preview-label" class="field-label">Extracted text</p>
+              <div id="source-match-nav" class="source-match-nav" hidden>
+                <button
+                  id="source-match-previous"
+                  type="button"
+                  aria-label="Previous evidence match"
+                  title="Previous evidence match"
+                >Previous</button>
+                <span id="source-match-count" aria-live="polite"></span>
+                <button
+                  id="source-match-next"
+                  type="button"
+                  aria-label="Next evidence match"
+                  title="Next evidence match"
+                >Next</button>
+              </div>
+            </div>
+            <div
+              id="preview"
+              class="source-text"
+              role="region"
+              aria-labelledby="preview-label"
+              tabindex="0"
+            ></div>
+            <div id="question-evidence-section" hidden>
+              <h3 class="evidence-heading">Passages retrieved for this question</h3>
+              <p class="evidence-subnote">Context sent to Gemini to draft the answer.</p>
+              <div id="question-evidence"></div>
+            </div>
+          </section>
+        </section>
+
+        <section class="panel action-panel" aria-labelledby="action-heading">
+          <div class="panel-heading">
+            <h2 id="action-heading">Ask or validate</h2>
+            <p class="subheading">Generate an answer from your source or check one you already have.</p>
+          </div>
+
+          <div class="mode-switch" role="tablist" aria-label="Answer workflow">
+            <button
+              id="ask-tab"
+              class="mode-button"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="ask-panel"
+              data-mode="ask"
+            >Ask a question</button>
+            <button
+              id="check-tab"
+              class="mode-button"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="check-panel"
+              data-mode="check"
+            >Validate an answer</button>
+          </div>
+
+          <section id="ask-panel" role="tabpanel" aria-labelledby="ask-tab">
+            <form id="ask-form">
+              <label class="field-label" for="question">Your question</label>
+              <textarea
+                id="question"
+                required
+                placeholder="Ask something the source document can answer."
+              ></textarea>
+              <p class="privacy-note">
+                Your question and retrieved passages are sent to Google for Gemini; validation runs locally.
+              </p>
+              <button id="ask-button" class="primary-button" type="submit" disabled>
+                Generate answer
+              </button>
+            </form>
+            <p id="ask-status" role="status" aria-live="polite"></p>
+            <div id="ask-progress" class="progress-indicator" hidden role="status">
+              <span class="progress-spinner" aria-hidden="true"></span>
+              <p class="progress-label">Preparing request…</p>
+            </div>
+            <section id="ask-output" hidden aria-label="Generated answer and evidence">
+              <div class="answer-section">
+                <div class="section-header">
+                  <h3>Answer</h3>
+                  <p class="section-hint">Hover to highlight · Click to pin</p>
+                </div>
+                <p id="generated-answer" class="answer-text"></p>
+              </div>
+              <div class="review-section">
+                <div class="section-header">
+                  <h3>Statement review</h3>
+                  <p id="ask-review-summary" class="review-summary"></p>
+                </div>
+                <div id="ask-verdicts" class="review-list"></div>
+              </div>
+            </section>
+          </section>
+
+          <section id="check-panel" role="tabpanel" aria-labelledby="check-tab" hidden>
+            <form id="check-form">
+              <label class="field-label" for="answer">Answer to check</label>
+              <textarea
+                id="answer"
+                required
+                placeholder="Paste or type an answer you want to verify."
+              ></textarea>
+              <p class="helper-text">
+                The answer can come from another tool or person. It will be checked against this document.
+              </p>
+              <button id="check-button" class="primary-button" type="submit" disabled>
+                Validate answer
+              </button>
+            </form>
+            <p id="check-status" role="status" aria-live="polite"></p>
+            <div id="check-progress" class="progress-indicator" hidden role="status">
+              <span class="progress-spinner" aria-hidden="true"></span>
+              <p class="progress-label">Preparing request…</p>
+            </div>
+            <section id="check-output" hidden aria-label="Answer validation results">
+              <div class="review-section">
+                <div class="section-header">
+                  <h3>Statement review</h3>
+                  <p id="check-review-summary" class="review-summary"></p>
+                </div>
+                <div id="check-verdicts" class="review-list"></div>
+              </div>
+            </section>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const uploadForm = document.getElementById("upload-form");
+      const fileInput = document.getElementById("file");
+      const uploadButton = document.getElementById("upload-button");
+      const changeDocumentButton = document.getElementById("change-document-button");
+      const uploadStatus = document.getElementById("upload-status");
+      const uploadProgress = document.getElementById("upload-progress");
+      const sourceEmpty = document.getElementById("source-empty");
+      const sourceContent = document.getElementById("source-content");
+      const filename = document.getElementById("filename");
+      const fileStats = document.getElementById("file-stats");
+      const preview = document.getElementById("preview");
+      const sourceMatchNav = document.getElementById("source-match-nav");
+      const sourceMatchCount = document.getElementById("source-match-count");
+      const sourceMatchPrevious = document.getElementById("source-match-previous");
+      const sourceMatchNext = document.getElementById("source-match-next");
+      const questionInput = document.getElementById("question");
+      const answerInput = document.getElementById("answer");
+      const askButton = document.getElementById("ask-button");
+      const checkButton = document.getElementById("check-button");
+      const askStatus = document.getElementById("ask-status");
+      const checkStatus = document.getElementById("check-status");
+      const askProgress = document.getElementById("ask-progress");
+      const checkProgress = document.getElementById("check-progress");
+      const askOutput = document.getElementById("ask-output");
+      const checkOutput = document.getElementById("check-output");
+      const generatedAnswer = document.getElementById("generated-answer");
+      const questionEvidenceSection = document.getElementById("question-evidence-section");
+      const questionEvidence = document.getElementById("question-evidence");
+      const askVerdicts = document.getElementById("ask-verdicts");
+      const checkVerdicts = document.getElementById("check-verdicts");
+      const askReviewSummary = document.getElementById("ask-review-summary");
+      const checkReviewSummary = document.getElementById("check-review-summary");
+      const modeTabs = [...document.querySelectorAll("[data-mode]")];
+      let extractedDocument = null;
+      let uploading = false;
+      let checking = false;
+      let uploadedCurrentFile = false;
+      let documentIndexReady = false;
+      let indexStatusController = null;
+      let sourceText = "";
+      let selectedSentence = null;
+      let selectedEvidence = null;
+      let selectedEvidenceIndex = 0;
+
+      function updateControls() {
+        const hasDocument = Boolean(extractedDocument);
+        uploadButton.disabled =
+          uploading || !fileInput.files.length || uploadedCurrentFile;
+        askButton.disabled =
+          checking || !hasDocument || !documentIndexReady || !questionInput.value.trim();
+        checkButton.disabled =
+          checking || !hasDocument || !documentIndexReady || !answerInput.value.trim();
+      }
+
+      function setStatus(element, message, isError = false) {
+        element.textContent = message;
+        element.dataset.error = String(isError);
+      }
+
+      async function readApiResponse(response, fallbackMessage) {
+        const body = await response.text();
+        let data;
+        try {
+          data = body ? JSON.parse(body) : {};
+        } catch {
+          if (!response.ok) {
+            const message = body.trim();
+            throw new Error(
+              message && !message.startsWith("<")
+                ? message
+                : `${fallbackMessage} (HTTP ${response.status}).`,
+            );
+          }
+          throw new Error(
+            `The server returned an invalid response (HTTP ${response.status}).`,
+          );
+        }
+
+        if (!response.ok) {
+          throw new Error(data.detail || fallbackMessage);
+        }
+        return data;
+      }
+
+      function startProgress(progress, requestId) {
+        const label = progress.querySelector(".progress-label");
+        const controller = new AbortController();
+        progress.hidden = false;
+
+        async function poll() {
+          while (!controller.signal.aborted) {
+            try {
+              const response = await fetch(`/api/progress/${requestId}`, {
+                signal: controller.signal,
+              });
+              if (response.ok) {
+                const status = await response.json();
+                label.textContent = status.message;
+                progress.dataset.stage = status.stage;
+              } else if (response.status !== 404) {
+                label.textContent = "Progress updates are temporarily unavailable.";
+              }
+            } catch (error) {
+              if (error.name === "AbortError") {
+                return;
+              }
+              label.textContent = "Progress updates are temporarily unavailable.";
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+          }
+        }
+
+        void poll();
+        return () => controller.abort();
+      }
+
+      function watchDocumentIndex(documentId) {
+        indexStatusController = new AbortController();
+        const {signal} = indexStatusController;
+        const progressLabel = uploadProgress.querySelector(".progress-label");
+
+        async function poll() {
+          while (!signal.aborted) {
+            try {
+              const response = await fetch(
+                `/api/documents/${documentId}/status`,
+                {signal},
+              );
+              if (response.status === 404) {
+                const error = await response.json();
+                uploadProgress.hidden = true;
+                uploadButton.textContent = "Index unavailable";
+                setStatus(
+                  uploadStatus,
+                  error.detail || "The temporary document index is unavailable.",
+                  true,
+                );
+                updateControls();
+                return;
+              }
+              const status = await readApiResponse(
+                response,
+                "The document index status could not be checked.",
+              );
+              uploadProgress.dataset.stage = "indexing";
+              progressLabel.textContent = status.message;
+
+              if (status.status === "ready") {
+                documentIndexReady = true;
+                uploadProgress.hidden = true;
+                uploadButton.textContent = "Text extracted";
+                setStatus(uploadStatus, "Text extracted and ready.");
+                updateControls();
+                return;
+              }
+              if (status.status === "failed") {
+                uploadProgress.hidden = true;
+                uploadButton.textContent = "Index failed";
+                setStatus(uploadStatus, status.message, true);
+                updateControls();
+                return;
+              }
+            } catch (error) {
+              if (error.name === "AbortError") {
+                return;
+              }
+              progressLabel.textContent = "Waiting for the document index…";
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 500));
+          }
+        }
+
+        void poll();
+      }
+
+      function activateMode(mode) {
+        for (const tab of modeTabs) {
+          const selected = tab.dataset.mode === mode;
+          tab.setAttribute("aria-selected", String(selected));
+          document.getElementById(`${tab.dataset.mode}-panel`).hidden = !selected;
+        }
+        questionEvidenceSection.hidden =
+          mode !== "ask" ||
+          askOutput.hidden ||
+          !questionEvidence.childElementCount;
+      }
+
+      function normalizeWhitespace(text) {
+        return text.replace(/\s+/gu, " ").trim();
+      }
+
+      function evidenceRange(evidence) {
+        if (
+          !Number.isInteger(evidence.start) ||
+          !Number.isInteger(evidence.end) ||
+          evidence.start < 0 ||
+          evidence.end <= evidence.start ||
+          evidence.end > sourceText.length
+        ) {
+          return null;
+        }
+        if (
+          normalizeWhitespace(sourceText.slice(evidence.start, evidence.end)) !==
+          normalizeWhitespace(evidence.text)
+        ) {
+          return null;
+        }
+        return {start: evidence.start, end: evidence.end};
+      }
+
+      function renderSource(range = null) {
+        preview.replaceChildren();
+        if (range) {
+          preview.append(
+            document.createTextNode(sourceText.slice(0, range.start)),
+          );
+          const highlighted = document.createElement("mark");
+          highlighted.className = "source-highlight";
+          highlighted.dataset.sourceStart = String(range.start);
+          highlighted.textContent = sourceText.slice(range.start, range.end);
+          preview.append(highlighted);
+          preview.append(document.createTextNode(sourceText.slice(range.end)));
+        } else {
+          preview.textContent = sourceText;
+        }
+      }
+
+      function scrollToSupportingEvidence(range) {
+        if (!range) {
+          return;
+        }
+        const mark = preview.querySelector(".source-highlight");
+        if (!mark) {
+          return;
+        }
+
+        const previewBounds = preview.getBoundingClientRect();
+        const markBounds = mark.getBoundingClientRect();
+        preview.scrollTo({
+          top:
+            preview.scrollTop +
+            markBounds.top -
+            previewBounds.top -
+            (preview.clientHeight - markBounds.height) / 2,
+          behavior: "smooth",
+        });
+      }
+
+      function highlightEvidence(
+        evidence,
+        index = 0,
+        {shouldScroll = false, showNav = false} = {},
+      ) {
+        const savedScrollTop = preview.scrollTop;
+        if (!evidence.length) {
+          if (showNav) {
+            sourceMatchNav.hidden = true;
+          }
+          renderSource();
+          if (!shouldScroll) {
+            preview.scrollTop = savedScrollTop;
+          }
+          return;
+        }
+        if (showNav) {
+          sourceMatchNav.hidden = false;
+          sourceMatchCount.textContent = `${index + 1}/${evidence.length}`;
+          sourceMatchPrevious.disabled = false;
+          sourceMatchNext.disabled = false;
+        }
+
+        const range = evidenceRange(evidence[index]);
+        if (!range) {
+          renderSource();
+          if (showNav) {
+            sourceMatchCount.textContent =
+              `${index + 1}/${evidence.length} · source position unavailable`;
+          }
+          if (!shouldScroll) {
+            preview.scrollTop = savedScrollTop;
+          }
+          return;
+        }
+        renderSource(range);
+        if (shouldScroll) {
+          scrollToSupportingEvidence(range);
+        } else {
+          preview.scrollTop = savedScrollTop;
+        }
+      }
+
+      function moveSelectedEvidence(delta) {
+        if (!selectedEvidence || !selectedEvidence.length) {
+          return;
+        }
+        selectedEvidenceIndex =
+          (selectedEvidenceIndex + delta + selectedEvidence.length) %
+          selectedEvidence.length;
+        highlightEvidence(selectedEvidence, selectedEvidenceIndex, {
+          shouldScroll: true,
+          showNav: true,
+        });
+      }
+
+      sourceMatchPrevious.addEventListener("click", () =>
+        moveSelectedEvidence(-1),
+      );
+      sourceMatchNext.addEventListener("click", () => moveSelectedEvidence(1));
+
+      function restoreEvidenceHighlight() {
+        if (selectedEvidence) {
+          highlightEvidence(selectedEvidence, selectedEvidenceIndex, {
+            shouldScroll: false,
+            showNav: true,
+          });
+        } else {
+          const savedScrollTop = preview.scrollTop;
+          sourceMatchNav.hidden = true;
+          renderSource();
+          preview.scrollTop = savedScrollTop;
+        }
+      }
+
+      function clearSelectedEvidence() {
+        if (selectedSentence) {
+          selectedSentence.setAttribute("aria-pressed", "false");
+        }
+        for (const row of document.querySelectorAll(".review-row.is-selected")) {
+          row.classList.remove("is-selected");
+        }
+        selectedSentence = null;
+        selectedEvidence = null;
+        selectedEvidenceIndex = 0;
+        sourceMatchNav.hidden = true;
+        renderSource();
+      }
+
+      function attachEvidenceHighlight(
+        element,
+        evidence,
+        {allowHoverHighlight = true} = {},
+      ) {
+        element.tabIndex = 0;
+        element.setAttribute("role", "button");
+        element.setAttribute("aria-pressed", "false");
+        if (allowHoverHighlight) {
+          element.addEventListener("pointerenter", () => highlightEvidence(evidence));
+          element.addEventListener("pointerleave", restoreEvidenceHighlight);
+        }
+        element.addEventListener("focus", () => highlightEvidence(evidence));
+        element.addEventListener("blur", restoreEvidenceHighlight);
+        element.addEventListener("click", () => {
+          if (selectedSentence === element) {
+            clearSelectedEvidence();
+            return;
+          }
+          if (selectedSentence && selectedSentence !== element) {
+            selectedSentence.setAttribute("aria-pressed", "false");
+          }
+          for (const row of document.querySelectorAll(".review-row.is-selected")) {
+            row.classList.remove("is-selected");
+          }
+          selectedSentence = element;
+          selectedEvidence = evidence;
+          selectedEvidenceIndex = 0;
+          element.setAttribute("aria-pressed", "true");
+          const parentRow = element.closest(".review-row");
+          if (parentRow) {
+            parentRow.classList.add("is-selected");
+          }
+          highlightEvidence(evidence, selectedEvidenceIndex, {
+            shouldScroll: true,
+            showNav: true,
+          });
+        });
+        element.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            element.click();
+          }
+        });
+      }
+
+      function renderGeneratedAnswer(answer, validation) {
+        clearSelectedEvidence();
+        generatedAnswer.replaceChildren();
+        let cursor = 0;
+        for (const item of validation.sentences) {
+          const start = answer.indexOf(item.sentence, cursor);
+          if (start < 0) {
+            generatedAnswer.textContent = answer;
+            return;
+          }
+          generatedAnswer.append(document.createTextNode(answer.slice(cursor, start)));
+          const sentence = document.createElement("span");
+          sentence.className = "answer-sentence";
+          sentence.textContent = item.sentence;
+          sentence.title = "Hover or focus to highlight supporting text in the source.";
+          attachEvidenceHighlight(sentence, item.evidence);
+          generatedAnswer.append(sentence);
+          cursor = start + item.sentence.length;
+        }
+        generatedAnswer.append(document.createTextNode(answer.slice(cursor)));
+      }
+
+      function addEvidence(container, evidence) {
+        container.replaceChildren();
+        if (!evidence.length) {
+          const empty = document.createElement("p");
+          empty.className = "result-detail";
+          empty.textContent = "No evidence passages were returned.";
+          container.append(empty);
+          return;
+        }
+
+        const details = document.createElement("details");
+        details.className = "evidence-toggle";
+        const summary = document.createElement("summary");
+        const passageLabel = evidence.length === 1 ? "passage" : "passages";
+        summary.textContent = `Show ${evidence.length} retrieved ${passageLabel}`;
+        const passages = document.createElement("div");
+        evidence.forEach((item, index) => {
+          const card = document.createElement("article");
+          card.className = "evidence-card";
+          const label = document.createElement("span");
+          label.className = "evidence-label";
+          label.textContent = `Passage ${index + 1}`;
+          const text = document.createElement("p");
+          text.className = "evidence-text";
+          text.textContent = item.text;
+          card.append(label, text);
+          passages.append(card);
+        });
+        details.append(summary, passages);
+        container.append(details);
+      }
+
+      function createVerdictMeta(item) {
+        const meta = document.createElement("div");
+        meta.className = "review-meta";
+
+        const verdict = document.createElement("span");
+        verdict.className = "verdict-status";
+        const dot = document.createElement("span");
+        dot.className = "verdict-dot";
+        dot.setAttribute("aria-hidden", "true");
+        const label = document.createTextNode(
+          item.verdict === "supported" ? "Supported" : "Needs review",
+        );
+        verdict.append(dot, label);
+
+        const score = Math.max(0, Math.min(1, Number(item.support_score) || 0));
+        const scoreCaption = document.createElement("span");
+        scoreCaption.className = "score-caption";
+        scoreCaption.textContent = `MiniCheck ${score.toFixed(3)}`;
+
+        meta.append(verdict, scoreCaption);
+        return meta;
+      }
+
+      function formatSummary(sentences) {
+        const supportedCount = sentences.filter(
+          (item) => item.verdict === "supported",
+        ).length;
+        const reviewCount = sentences.length - supportedCount;
+        const reviewLabel = reviewCount === 1 ? "needs review" : "need review";
+        return `${supportedCount} supported · ${reviewCount} ${reviewLabel}`;
+      }
+
+      function renderStatementReview(container, validation) {
+        container.replaceChildren();
+        if (askReviewSummary) {
+          askReviewSummary.textContent = formatSummary(validation.sentences);
+        }
+        for (const item of validation.sentences) {
+          const row = document.createElement("article");
+          row.className = "review-row";
+          row.dataset.verdict = item.verdict;
+
+          const body = document.createElement("div");
+          body.className = "review-body";
+
+          const statement = document.createElement("p");
+          statement.className = "result-sentence";
+          statement.textContent = item.sentence;
+          statement.title = "Click to pin the passages checked for this statement.";
+          attachEvidenceHighlight(statement, item.evidence, {
+            allowHoverHighlight: false,
+          });
+          body.append(statement);
+
+          if (item.reason) {
+            const reason = document.createElement("p");
+            reason.className = "result-detail";
+            reason.textContent =
+              item.reason === "No evidence chunk met the BGE similarity threshold."
+                ? "No matching source passage was found."
+                : item.reason ===
+                    "MiniCheck support score is below the configured threshold."
+                  ? "Retrieved passages may not fully support this statement."
+                  : item.reason;
+            body.append(reason);
+          }
+
+          row.append(body, createVerdictMeta(item));
+          container.append(row);
+        }
+      }
+
+      function renderValidation(container, summary, validation) {
+        container.replaceChildren();
+        summary.textContent = formatSummary(validation.sentences);
+        if (checkReviewSummary) {
+          checkReviewSummary.textContent = formatSummary(validation.sentences);
+        }
+
+        for (const item of validation.sentences) {
+          const row = document.createElement("article");
+          row.className = "review-row";
+          row.dataset.verdict = item.verdict;
+
+          const body = document.createElement("div");
+          body.className = "review-body";
+
+          const sentence = document.createElement("p");
+          sentence.className = "result-sentence";
+          sentence.textContent = item.sentence;
+          sentence.title = "Click to pin the passages checked for this statement.";
+          attachEvidenceHighlight(sentence, item.evidence, {
+            allowHoverHighlight: false,
+          });
+          body.append(sentence);
+
+          if (item.reason) {
+            const reason = document.createElement("p");
+            reason.className = "result-detail";
+            reason.textContent =
+              item.reason === "No evidence chunk met the BGE similarity threshold."
+                ? "No matching source passage was found."
+                : item.reason ===
+                    "MiniCheck support score is below the configured threshold."
+                  ? "Retrieved passages may not fully support this statement."
+                  : item.reason;
+            body.append(reason);
+          }
+
+          const evidenceContainer = document.createElement("div");
+          addEvidence(evidenceContainer, item.evidence);
+          body.append(evidenceContainer);
+
+          row.append(body, createVerdictMeta(item));
+          container.append(row);
+        }
+      }
+
+      fileInput.addEventListener("change", () => {
+        if (indexStatusController) {
+          indexStatusController.abort();
+          indexStatusController = null;
+        }
+        clearSelectedEvidence();
+        uploadForm.hidden = false;
+        changeDocumentButton.hidden = true;
+        uploadButton.textContent = "Upload and extract text";
+        extractedDocument = null;
+        uploadedCurrentFile = false;
+        documentIndexReady = false;
+        questionInput.value = "";
+        answerInput.value = "";
+        uploadProgress.hidden = true;
+        askProgress.hidden = true;
+        checkProgress.hidden = true;
+        sourceText = "";
+        renderSource();
+        sourceContent.hidden = true;
+        sourceEmpty.hidden = false;
+        askOutput.hidden = true;
+        questionEvidenceSection.hidden = true;
+        checkOutput.hidden = true;
+        askVerdicts.replaceChildren();
+        checkVerdicts.replaceChildren();
+        askReviewSummary.textContent = "";
+        checkReviewSummary.textContent = "";
+        questionEvidence.replaceChildren();
+        generatedAnswer.textContent = "";
+        setStatus(askStatus, "");
+        setStatus(checkStatus, "");
+        if (fileInput.files.length) {
+          setStatus(uploadStatus, "Ready to extract the selected document.");
+        } else {
+          setStatus(uploadStatus, "Choose a file to begin.");
+        }
+        updateControls();
+      });
+
+      changeDocumentButton.addEventListener("click", () => {
+        fileInput.value = "";
+        fileInput.click();
+      });
+
+      for (const tab of modeTabs) {
+        tab.addEventListener("click", () => activateMode(tab.dataset.mode));
+      }
+
+      questionInput.addEventListener("input", () => {
+        clearSelectedEvidence();
+        askOutput.hidden = true;
+        questionEvidenceSection.hidden = true;
+        setStatus(askStatus, "");
+        updateControls();
+      });
+      answerInput.addEventListener("input", () => {
+        checkOutput.hidden = true;
+        setStatus(checkStatus, "");
+        updateControls();
+      });
+
+      uploadForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!fileInput.files.length || uploading) {
+          return;
+        }
+
+        uploading = true;
+        uploadProgress.hidden = false;
+        uploadProgress.dataset.stage = "uploading";
+        uploadProgress.querySelector(".progress-label").textContent =
+          "Uploading and extracting document text…";
+        uploadButton.textContent = "Extracting text…";
+        setStatus(uploadStatus, "");
+        updateControls();
+
+        const formData = new FormData();
+        formData.append("file", fileInput.files[0]);
+        try {
+          const response = await fetch("/api/documents", {
+            method: "POST",
+            body: formData,
+          });
+          const data = await readApiResponse(
+            response,
+            "The document could not be processed.",
+          );
+
+          extractedDocument = data;
+          uploadedCurrentFile = true;
+          uploadForm.hidden = true;
+          changeDocumentButton.hidden = false;
+          documentIndexReady = false;
+          filename.textContent = data.filename;
+          const pages = data.page_count === null ? "" : ` · ${data.page_count} pages`;
+          fileStats.textContent =
+            `${data.word_count.toLocaleString()} words · ` +
+            `${data.char_count.toLocaleString()} characters${pages}`;
+          sourceText = data.text;
+          renderSource();
+          sourceContent.hidden = false;
+          sourceEmpty.hidden = true;
+          uploadProgress.hidden = false;
+          uploadProgress.dataset.stage = "indexing";
+          uploadProgress.querySelector(".progress-label").textContent =
+            "Preparing the search index…";
+          setStatus(uploadStatus, "");
+          askOutput.hidden = true;
+          questionEvidenceSection.hidden = true;
+          questionEvidence.replaceChildren();
+          checkOutput.hidden = true;
+          watchDocumentIndex(data.document_id);
+        } catch (error) {
+          extractedDocument = null;
+          documentIndexReady = false;
+          setStatus(uploadStatus, error.message, true);
+        } finally {
+          uploading = false;
+          if (!extractedDocument) {
+            uploadProgress.hidden = true;
+          }
+          uploadButton.textContent = uploadedCurrentFile
+            ? documentIndexReady ? "Text extracted" : "Preparing index…"
+            : "Upload and extract text";
+          updateControls();
+        }
+      });
+
+      document.getElementById("ask-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!extractedDocument || !questionInput.value.trim() || checking) {
+          return;
+        }
+
+        checking = true;
+        askOutput.hidden = true;
+        questionEvidenceSection.hidden = true;
+        setStatus(askStatus, "Finding evidence, generating an answer, and checking it…");
+        updateControls();
+        const requestId = crypto.randomUUID();
+        const stopProgress = startProgress(askProgress, requestId);
+        try {
+          const response = await fetch("/api/ask", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              document_id: extractedDocument.document_id,
+              question: questionInput.value,
+              request_id: requestId,
+            }),
+          });
+          const data = await readApiResponse(
+            response,
+            "The question could not be answered.",
+          );
+
+          renderGeneratedAnswer(data.answer, data.validation);
+          renderStatementReview(askVerdicts, data.validation);
+          addEvidence(questionEvidence, data.evidence);
+          questionEvidenceSection.hidden = !questionEvidence.childElementCount;
+          askOutput.hidden = false;
+          setStatus(askStatus, "Answer generated and checked against the source.");
+        } catch (error) {
+          setStatus(askStatus, error.message, true);
+        } finally {
+          checking = false;
+          stopProgress();
+          askProgress.hidden = true;
+          updateControls();
+        }
+      });
+
+      document.getElementById("check-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!extractedDocument || !answerInput.value.trim() || checking) {
+          return;
+        }
+
+        checking = true;
+        checkOutput.hidden = true;
+        setStatus(checkStatus, "Retrieving evidence and checking each sentence…");
+        updateControls();
+        const requestId = crypto.randomUUID();
+        const stopProgress = startProgress(checkProgress, requestId);
+        try {
+          const response = await fetch("/api/validate", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              document_id: extractedDocument.document_id,
+              answer: answerInput.value,
+              request_id: requestId,
+            }),
+          });
+          const data = await readApiResponse(
+            response,
+            "The answer could not be checked.",
+          );
+
+          const summary = document.createElement("p");
+          summary.className = "result-detail";
+          renderValidation(checkVerdicts, summary, data);
+          checkOutput.hidden = false;
+          setStatus(checkStatus, summary.textContent);
+        } catch (error) {
+          setStatus(checkStatus, error.message, true);
+        } finally {
+          checking = false;
+          stopProgress();
+          checkProgress.hidden = true;
+          updateControls();
+        }
+      });
+
+      updateControls();
+    </script>
+  </body>
+</html>
