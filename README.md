@@ -1,6 +1,6 @@
 # RAG Response Validator
 
-Checks every sentence in a RAG answer against an uploaded PDF or UTF-8 `.txt`
+Checks every sentence in a RAG response against an uploaded PDF or UTF-8 `.txt`
 document. Each sentence is marked **Supported** or **Needs review** with a
 MiniCheck score (`0–1`) and the matching source passages highlighted side by
 side.
@@ -41,6 +41,7 @@ Pre-download the local models for offline use:
 
 ```powershell
 .\.venv\Scripts\python.exe -c "from minicheck.minicheck import MiniCheck; MiniCheck(model_name='flan-t5-large', cache_dir='./ckpts')"
+
 .\.venv\Scripts\python.exe -c "from sentence_transformers import SentenceTransformer, CrossEncoder; SentenceTransformer('BAAI/bge-small-en-v1.5'); CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')"
 ```
 

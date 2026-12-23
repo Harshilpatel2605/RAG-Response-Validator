@@ -1,26 +1,19 @@
-# RAG Response Validator - pinned dependencies (Python 3.12)
-# Install torch first from the CPU index (see setup instructions in README),
-# then: pip install -r requirements.txt
+# Install PyTorch first (see README), then: pip install -r requirements.txt
 
-# Core data / numerics
+# Core
 pandas==2.2.3
 numpy==2.2.6
 scikit-learn==1.5.2
 
-# Embeddings + retrieval
+# Retrieval and splitting
 sentence-transformers==3.3.1
 rank-bm25==0.2.2
-
-# Sentence splitting
 pysbd==0.3.4
 
-# PDF / document loading
+# Document loading
 pypdf==5.1.0
 
-# Support model (MiniCheck) + HF hub
-# NOTE: the fact-checking MiniCheck is NOT the PyPI "minicheck" (that is an
-# unrelated model checker). Install from GitHub. It pulls in `datasets`, which
-# is pinned below to stay compatible with huggingface-hub 0.26.
+# MiniCheck (GitHub package, not PyPI "minicheck")
 minicheck @ git+https://github.com/Liyan06/MiniCheck.git@main
 transformers==4.46.3
 tokenizers==0.20.3
@@ -28,16 +21,15 @@ huggingface-hub==0.26.2
 datasets==3.1.0
 accelerate==1.1.1
 
-# API + UI serving
+# API
 fastapi==0.115.5
 uvicorn[standard]==0.32.1
 python-multipart==0.0.12
 
-# Answer generation (Google AI Studio / Gemini API)
+# Generation
 google-genai==3.9.0
 
-# Config + misc
-
+# Config and utilities
 pyyaml==6.0.2
 python-dotenv==1.0.1
 tqdm==4.67.0
