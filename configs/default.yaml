@@ -21,7 +21,7 @@ models:
     name: flan-t5-large
     hf_repo: lytang/MiniCheck-Flan-T5-Large
     cache_dir: ./ckpts
-    support_threshold: 0.06  # dev-tuned on hybrid top-3, no BGE cutoff
+    support_threshold: 0.06  # dev-tuned with hybrid + reranker, no BGE cutoff (F1 0.4850)
 
 generation:
   provider: gemini

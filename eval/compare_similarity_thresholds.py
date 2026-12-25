@@ -159,7 +159,7 @@ def main() -> None:
         default=ROOT
         / "data"
         / "processed"
-        / "minicheck_retrieval_dev_no_threshold_scores.jsonl",
+        / "minicheck_rerank_dev_scores.jsonl",
     )
     parser.add_argument(
         "--minicheck-threshold",
