@@ -61,57 +61,31 @@ Prepare the sentence-level splits and run the BGE similarity baseline:
 
 Outputs are written to `data/processed/` and `results/v1_similarity_dev.json`.
 
-### 1.5 Run evaluation on Google Colab (GPU)
-Select a GPU runtime and run these cells in order.
+### 1.5 Run evaluation on Google Colab (T4 GPU)
+Open [notebooks/colab_eval.ipynb](notebooks/colab_eval.ipynb) in Google Colab
+and select a **T4 GPU** runtime (`Runtime → Change runtime type → T4 GPU`).
 
-**Cell 1 — clone the repository and dataset:**
+The notebook:
+- Clones the repository and the RAGTruth dataset.
+- Installs dependencies and verifies CUDA PyTorch is active on the T4 GPU.
+- Prepares the `train`, `dev`, `test`, and `evidence` splits under `data/processed/`.
+- Downloads all 3 local models (`MiniCheck-Flan-T5-Large`, `BAAI/bge-small-en-v1.5`, `cross-encoder/ms-marco-MiniLM-L-6-v2`).
+- Runs full `dev` evaluation with and without the Stage-2 reranker.
+- Runs the held-out `test` split once using the frozen values in `configs/default.yaml`.
+- Prints a summary table and downloads the output files.
 
-```python
-!git clone -b main https://github.com/Harshilpatel2605/RAG-Response-Validator.git /content/RAG-Response-Validator
-%cd /content/RAG-Response-Validator
-!mkdir -p data/raw
-!git clone https://github.com/ParticleMedia/RAGTruth.git data/raw/RAGTruth
-```
+For the BGE similarity cutoff check (no GPU needed), run
+[notebooks/bge_threshold_analysis.ipynb](notebooks/bge_threshold_analysis.ipynb)
+after generating `data/processed/minicheck_rerank_dev_scores.jsonl`.
 
-If already cloned, run `!git pull` inside `/content/RAG-Response-Validator`.
+Results are written to:
+- **Summary metrics:** `results/minicheck_rerank_dev.json`, `results/minicheck_no_rerank_dev.json`, `results/bge_similarity_threshold_comparison_dev.json`, and `results/minicheck_retrieval_test_full.json`.
+- **Per-sentence scores:** `data/processed/minicheck_rerank_dev_scores.jsonl`, `data/processed/minicheck_no_rerank_dev_scores.jsonl`, and `data/processed/minicheck_retrieval_test_full_scores.jsonl`.
 
-**Cell 2 — install dependencies and check GPU:**
-
-```python
-%cd /content/RAG-Response-Validator
-!pip install -r requirements.txt
-import torch
-assert torch.cuda.is_available(), "Select a GPU runtime."
-print(torch.cuda.get_device_name(0))
-```
-
-**Cell 3 — prepare splits and download models:**
-
-```python
-%cd /content/RAG-Response-Validator
-!python data/prepare.py --raw-dir data/raw/RAGTruth/dataset --output-dir data/processed --seed 42 --dev-fraction 0.2
-from huggingface_hub import snapshot_download
-snapshot_download(repo_id="lytang/MiniCheck-Flan-T5-Large", cache_dir="./ckpts")
-snapshot_download(repo_id="BAAI/bge-small-en-v1.5")
-snapshot_download(repo_id="cross-encoder/ms-marco-MiniLM-L-6-v2")
-```
-
-**Cell 4 — evaluate on dev (with and without reranker):**
-
-```python
-%cd /content/RAG-Response-Validator
-!python eval/run_minicheck.py --output results/minicheck_rerank_dev.json --scores-output data/processed/minicheck_rerank_dev_scores.jsonl
-!python eval/run_minicheck.py --disable-reranker --output results/minicheck_no_rerank_dev.json --scores-output data/processed/minicheck_no_rerank_dev_scores.jsonl
-```
-
-**Cell 5 — evaluate once on the held-out test split (after freezing `configs/default.yaml`):**
-
-```python
-%cd /content/RAG-Response-Validator
-!python eval/run_minicheck.py --split test --output results/minicheck_retrieval_test_full.json --scores-output data/processed/minicheck_retrieval_test_full_scores.jsonl
-```
-
-Current dev findings are in [findings/m3-minicheck-retrieval.md](findings/m3-minicheck-retrieval.md).
+Evaluation findings:
+- [findings/evaluation-results.md](findings/evaluation-results.md) — final results (`dev` F1: `0.1718` baseline → `0.4850`; held-out `test` F1: `0.4414`).
+- [findings/bge-threshold-analysis.md](findings/bge-threshold-analysis.md) — BGE similarity cutoff analysis.
+- [findings/baseline-similarity.md](findings/baseline-similarity.md) — standalone BGE baseline setup and score.
 
 ### 1.6 Set the Gemini API key
 Needed only for **Ask a question** mode. Create a key in

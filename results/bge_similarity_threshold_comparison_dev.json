@@ -1,7 +1,7 @@
 {
   "split": "dev",
   "sentence_count": 12710,
-  "minicheck_threshold": 0.2,
+  "minicheck_threshold": 0.06,
   "results": [
     {
       "bge_similarity_threshold": null,
@@ -9,10 +9,10 @@
       "retrieval_miss_supported_count": 0,
       "retrieval_miss_unsupported_count": 0,
       "metrics": {
-        "f1_unsupported": 0.42372381233402184,
-        "precision_unsupported": 0.31041936878512755,
-        "recall_unsupported": 0.6672862453531598,
-        "predicted_unsupported": 2313
+        "f1_unsupported": 0.48496066635816754,
+        "precision_unsupported": 0.48294930875576036,
+        "recall_unsupported": 0.48698884758364314,
+        "predicted_unsupported": 1085
       }
     },
     {
@@ -21,94 +21,94 @@
       "retrieval_miss_supported_count": 1,
       "retrieval_miss_unsupported_count": 0,
       "metrics": {
-        "f1_unsupported": 0.42372381233402184,
-        "precision_unsupported": 0.31041936878512755,
-        "recall_unsupported": 0.6672862453531598,
-        "predicted_unsupported": 2313
+        "f1_unsupported": 0.484736355226642,
+        "precision_unsupported": 0.48250460405156537,
+        "recall_unsupported": 0.48698884758364314,
+        "predicted_unsupported": 1086
       }
     },
     {
       "bge_similarity_threshold": 0.4,
-      "retrieval_miss_count": 46,
-      "retrieval_miss_supported_count": 46,
+      "retrieval_miss_count": 44,
+      "retrieval_miss_supported_count": 44,
       "retrieval_miss_unsupported_count": 0,
       "metrics": {
-        "f1_unsupported": 0.4223529411764706,
-        "precision_unsupported": 0.3089500860585198,
-        "recall_unsupported": 0.6672862453531598,
-        "predicted_unsupported": 2324
+        "f1_unsupported": 0.47593097184377836,
+        "precision_unsupported": 0.46536412078152756,
+        "recall_unsupported": 0.48698884758364314,
+        "predicted_unsupported": 1126
       }
     },
     {
       "bge_similarity_threshold": 0.5,
-      "retrieval_miss_count": 305,
-      "retrieval_miss_supported_count": 289,
-      "retrieval_miss_unsupported_count": 16,
+      "retrieval_miss_count": 369,
+      "retrieval_miss_supported_count": 349,
+      "retrieval_miss_unsupported_count": 20,
       "metrics": {
-        "f1_unsupported": 0.412,
-        "precision_unsupported": 0.29744224422442245,
-        "recall_unsupported": 0.6700743494423792,
-        "predicted_unsupported": 2424
+        "f1_unsupported": 0.4314516129032258,
+        "precision_unsupported": 0.38105413105413105,
+        "recall_unsupported": 0.4972118959107807,
+        "predicted_unsupported": 1404
       }
     },
     {
       "bge_similarity_threshold": 0.6,
-      "retrieval_miss_count": 1309,
-      "retrieval_miss_supported_count": 1194,
-      "retrieval_miss_unsupported_count": 115,
+      "retrieval_miss_count": 1388,
+      "retrieval_miss_supported_count": 1268,
+      "retrieval_miss_unsupported_count": 120,
       "metrics": {
-        "f1_unsupported": 0.35554486408467645,
-        "precision_unsupported": 0.23985718922427784,
-        "recall_unsupported": 0.6868029739776952,
-        "predicted_unsupported": 3081
+        "f1_unsupported": 0.34084173088322467,
+        "precision_unsupported": 0.25021758050478676,
+        "recall_unsupported": 0.5343866171003717,
+        "predicted_unsupported": 2298
       }
     },
     {
       "bge_similarity_threshold": 0.71,
-      "retrieval_miss_count": 4757,
-      "retrieval_miss_supported_count": 4249,
-      "retrieval_miss_unsupported_count": 508,
+      "retrieval_miss_count": 4745,
+      "retrieval_miss_supported_count": 4243,
+      "retrieval_miss_unsupported_count": 502,
       "metrics": {
-        "f1_unsupported": 0.2515248329944816,
-        "precision_unsupported": 0.14905335628227195,
-        "recall_unsupported": 0.8048327137546468,
-        "predicted_unsupported": 5810
+        "f1_unsupported": 0.23787855013337517,
+        "precision_unsupported": 0.14309986784972625,
+        "recall_unsupported": 0.7044609665427509,
+        "predicted_unsupported": 5297
       }
     },
     {
       "bge_similarity_threshold": 0.8,
-      "retrieval_miss_count": 9195,
-      "retrieval_miss_supported_count": 8311,
-      "retrieval_miss_unsupported_count": 884,
+      "retrieval_miss_count": 8923,
+      "retrieval_miss_supported_count": 8058,
+      "retrieval_miss_unsupported_count": 865,
       "metrics": {
-        "f1_unsupported": 0.18799737852261025,
-        "precision_unsupported": 0.1045288912024987,
-        "recall_unsupported": 0.9330855018587361,
-        "predicted_unsupported": 9605
+        "f1_unsupported": 0.18814306712395884,
+        "precision_unsupported": 0.10515938218862964,
+        "recall_unsupported": 0.8921933085501859,
+        "predicted_unsupported": 9129
       }
     },
     {
       "bge_similarity_threshold": 0.9,
-      "retrieval_miss_count": 12387,
-      "retrieval_miss_supported_count": 11324,
-      "retrieval_miss_unsupported_count": 1063,
+      "retrieval_miss_count": 12212,
+      "retrieval_miss_supported_count": 11153,
+      "retrieval_miss_unsupported_count": 1059,
       "metrics": {
-        "f1_unsupported": 0.15844078849859197,
-        "precision_unsupported": 0.08608471573522307,
-        "recall_unsupported": 0.9934944237918215,
-        "predicted_unsupported": 12418
+        "f1_unsupported": 0.15969924812030076,
+        "precision_unsupported": 0.0868782722513089,
+        "recall_unsupported": 0.9869888475836431,
+        "predicted_unsupported": 12224
       }
     },
     {
       "bge_similarity_threshold": 0.95,
-      "retrieval_miss_count": 12696,
-      "retrieval_miss_supported_count": 11621,
-      "retrieval_miss_unsupported_count": 1075,
+      "retrieval_miss_count": 12645,
+      "retrieval_miss_supported_count": 11573,
+      "retrieval_miss_unsupported_count": 1072,
       "metrics": {
-        "f1_unsupported": 0.1560798548094374,
-        "precision_unsupported": 0.08465233482951413,
-        "recall_unsupported": 0.9990706319702602,
-        "predicted_unsupported": 12699
+        "f1_unsupported": 0.15635701275045538,
+        "precision_unsupported": 0.08482884022452368,
+        "recall_unsupported": 0.9972118959107806,
+        "predicted_unsupported": 12649
       }
     }
   ]
