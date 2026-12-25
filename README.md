@@ -78,9 +78,7 @@ For the BGE similarity cutoff check (no GPU needed), run
 [notebooks/bge_threshold_analysis.ipynb](notebooks/bge_threshold_analysis.ipynb)
 after generating `data/processed/minicheck_rerank_dev_scores.jsonl`.
 
-Results are written to:
-- **Summary metrics:** `results/minicheck_rerank_dev.json`, `results/minicheck_no_rerank_dev.json`, `results/bge_similarity_threshold_comparison_dev.json`, and `results/minicheck_retrieval_test_full.json`.
-- **Per-sentence scores:** `data/processed/minicheck_rerank_dev_scores.jsonl`, `data/processed/minicheck_no_rerank_dev_scores.jsonl`, and `data/processed/minicheck_retrieval_test_full_scores.jsonl`.
+Results are saved to `results/` (summary metrics) and `data/processed/` (per-sentence scores).
 
 Evaluation findings:
 - [findings/evaluation-results.md](findings/evaluation-results.md) — final results (`dev` F1: `0.1718` baseline → `0.4850`; held-out `test` F1: `0.4414`).
